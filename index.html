@@ -64,7 +64,15 @@ main{padding:8px 20px 80px}
 .viewer{position:fixed;inset:0;background:#0b1118;color:#fff;z-index:20;display:flex;flex-direction:column}
 .viewer .stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative}
 .viewer img{max-width:100%;max-height:100%;object-fit:contain}
-.viewer .stage.marked img{opacity:.35}
+.viewer .stage.marked img{opacity:.55}
+.viewer .stage.marked::after,.viewer .stage.best::after{content:'';position:absolute;inset:0;pointer-events:none;border:8px solid var(--danger);z-index:2}
+.viewer .stage.best::after{border-color:var(--gold)}
+.viewer .stage .badge{position:absolute;right:18px;bottom:18px;width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800;z-index:3;background:var(--danger);color:#fff;box-shadow:0 4px 16px #0008}
+.viewer .stage .badge.gold{background:var(--gold);color:#1d2a3a}
+.viewer.fs .vtext,.viewer.fs .vbar{position:absolute;left:0;right:0;z-index:5;background:#000a;transition:opacity .25s}
+.viewer.fs .vtext{top:0;padding:10px}.viewer.fs .vbar{bottom:0}
+.viewer.fs.idle .vtext,.viewer.fs.idle .vbar{opacity:0;pointer-events:none}
+.viewer.fs.idle{cursor:none}
 .viewer .stage .stamp{position:absolute;top:16px;left:50%;transform:translateX(-50%);background:var(--danger);color:#fff;font-weight:700;padding:6px 14px;border-radius:8px}
 .vbar{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;padding:12px;background:#121c27}
 .vbar .btn{background:#1f2c3b;border-color:#33465a;color:#fff}
@@ -167,14 +175,16 @@ td.rm button:hover{color:var(--danger)}
 </main>
 <div class="viewer" id="viewer" hidden>
   <div class="vtext" id="vtext"></div>
-  <div class="stage" id="stage"><img id="vimg" alt=""><div class="stamp" id="stamp" hidden>MARKED FOR DELETION</div><div id="vnone" hidden>No JPEG preview for this RAW file</div></div>
+  <div class="stage" id="stage"><img id="vimg" alt=""><div class="stamp" id="stamp" hidden>MARKED FOR DELETION</div><div class="badge" id="badge" hidden></div><div id="vnone" hidden>No JPEG preview for this RAW file</div></div>
   <div class="vbar">
     <button class="btn" id="vprev" type="button">← Prev</button>
     <button class="btn gold" id="vbest" type="button">★ Best (B)</button>
     <button class="btn danger" id="vmark" type="button">Mark for deletion (D)</button>
     <button class="btn" id="vnext" type="button">Next →</button>
+    <button class="btn" id="vfull" type="button">⛶ Full screen (F)</button>
     <button class="btn" id="vclose" type="button">Close (Esc)</button>
-    <span class="hint">Arrows move · D = delete mark · B = best · both move on</span>
+    <label class="hint" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="optAdv" checked> Move to next after D / B</label>
+    <span class="hint">← → move · D = delete mark · B = best · D / B again to undo · F = full screen</span>
   </div>
 </div>
 <div class="toast" id="toast" hidden></div>
@@ -182,7 +192,7 @@ td.rm button:hover{color:var(--danger)}
 <script src="install.js"></script>
 <script src="supabase.js"></script>
 <script>
-var APP_VERSION = '1.4.1';
+var APP_VERSION = '1.5.0';
 var JPG = ['jpg','jpeg','jpe'];
 var RAW = ['cr2','cr3','crw','nef','nrw','arw','srf','sr2','raf','orf','rw2','dng','pef','srw','3fr','erf','kdc','mrw','x3f','raw','iiq','rwl','dcr','mef','mos'];
 var SIDE = ['xmp','pp3','dop','pts'];
@@ -294,11 +304,12 @@ $('optSub').onchange = load;
 /* viewer */
 var curUrl = null;
 function openViewer(i){ if (i < 0) return; viewIdx = i; $('viewer').hidden = false; document.body.style.overflow = 'hidden'; showView(); }
-function closeViewer(){ $('viewer').hidden = true; document.body.style.overflow = ''; viewIdx = -1; if (curUrl){ URL.revokeObjectURL(curUrl); curUrl = null; } render(); }
+function closeViewer(){ try { if (document.fullscreenElement) document.exitFullscreen(); } catch(e){} $('viewer').hidden = true; document.body.style.overflow = ''; viewIdx = -1; if (curUrl){ URL.revokeObjectURL(curUrl); curUrl = null; } render(); }
 async function showView(){
   var list = shown(), g = list[viewIdx]; if (!g){ closeViewer(); return; }
   $('stage').classList.toggle('marked', g.marked); $('stage').classList.toggle('best', g.best);
   $('stamp').hidden = !(g.marked || g.best || g.copied); $('stamp').classList.toggle('gold', !g.marked);
+  $('badge').hidden = !(g.marked || g.best || g.copied); $('badge').classList.toggle('gold', !g.marked); $('badge').textContent = g.marked ? 'D' : 'B';
   $('stamp').textContent = g.marked ? 'MARKED FOR DELETION' : g.copied ? '★ COPIED TO _best' : '★ BEST';
   $('vmark').textContent = g.marked ? 'Unmark (D)' : 'Mark for deletion (D)';
   $('vbest').textContent = g.best ? '★ Unmark best (B)' : '★ Best (B)'; $('vbest').disabled = !!g.copied;
@@ -313,6 +324,7 @@ async function showView(){
 }
 function nav(d){ var n = shown().length; if (!n) return; viewIdx = (viewIdx + d + n) % n; showView(); }
 function toggleView(advance, which){
+  advance = advance && $('optAdv').checked;
   var g = shown()[viewIdx]; if (!g) return;
   if (which === 'best'){ if (g.copied) return; g.best = !g.best; if (g.best) g.marked = false; }
   else { g.marked = !g.marked; if (g.marked) g.best = false; }
@@ -320,15 +332,24 @@ function toggleView(advance, which){
   if (advance && on && viewIdx < shown().length - 1) nav(1); else showView();
 }
 $('vprev').onclick = function(){nav(-1)}; $('vnext').onclick = function(){nav(1)};
+var idleT = null;
+function wake(){ var v = $('viewer'); v.classList.remove('idle'); clearTimeout(idleT); if (v.classList.contains('fs')) idleT = setTimeout(function(){ v.classList.add('idle'); }, 2200); }
+function toggleFull(){ var v = $('viewer'); try { if (document.fullscreenElement) document.exitFullscreen(); else if (v.requestFullscreen) v.requestFullscreen(); else { v.classList.toggle('fs'); wake(); } } catch(e){} }
+document.addEventListener('fullscreenchange', function(){ $('viewer').classList.toggle('fs', !!document.fullscreenElement); wake(); });
+$('viewer').addEventListener('mousemove', wake); $('viewer').addEventListener('touchstart', wake);
+$('vfull').onclick = toggleFull;
+try { $('optAdv').checked = localStorage.getItem('pp-adv') !== '0'; } catch(e){}
+$('optAdv').onchange = function(){ try { localStorage.setItem('pp-adv', this.checked ? '1' : '0'); } catch(e){} };
 $('vmark').onclick = function(){toggleView(false)}; $('vbest').onclick = function(){toggleView(false,'best')}; $('vclose').onclick = closeViewer;
 document.addEventListener('keydown', function(e){
   if ($('viewer').hidden) return;
   if (e.key === 'ArrowRight') nav(1); else if (e.key === 'ArrowLeft') nav(-1);
-  else if (e.key === 'Escape') closeViewer();
+  else if (e.key === 'Escape'){ if (document.fullscreenElement) return; closeViewer(); }
+  else if (e.key.toLowerCase() === 'f') toggleFull();
   else if (e.key === ' ' || e.key.toLowerCase() === 'd'){ e.preventDefault(); toggleView(true); }
   else if (e.key.toLowerCase() === 'b'){ toggleView(true,'best'); }
   else return;
-  e.preventDefault();
+  wake(); e.preventDefault();
 });
 
 /* delete */

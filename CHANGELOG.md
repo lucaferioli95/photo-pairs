@@ -2,6 +2,11 @@
 
 All notable changes to Photo Pairs, newest first. The version number is also shown in the app header.
 
+## 1.5.0 - 2026-11-15
+- Review viewer: true full screen with the F key or the new Full screen button. In full screen the photo fills the whole screen and the bar fades away until you move the mouse.
+- Review viewer: a marked photo now stays obvious while you are on it: a red frame and a big D badge for delete, a gold frame and a big B badge for best (the photo is dimmed less). Press D or B again to undo.
+- Review viewer: new "Move to next after D / B" tick. Turn it off to stay on the photo after marking it. The choice is remembered.
+
 ## 1.4.1 - 2026-11-08
 - Library: new Month column next to Year (pick Jan to Dec).
 - Library: new "Sort" drop-down next to the search box: as added, oldest first or newest first. It sorts by year, then month; albums with no year go to the bottom. The choice is remembered.
