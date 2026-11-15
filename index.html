@@ -71,8 +71,8 @@ main{padding:8px 20px 80px}
 .viewer .stage .badge.gold{background:var(--gold);color:#1d2a3a}
 .viewer.fs .vtext,.viewer.fs .vbar{position:absolute;left:0;right:0;z-index:5;background:#000a;transition:opacity .25s}
 .viewer.fs .vtext{top:0;padding:10px}.viewer.fs .vbar{bottom:0}
-.viewer.fs.idle .vtext,.viewer.fs.idle .vbar{opacity:0;pointer-events:none}
-.viewer.fs.idle{cursor:none}
+.viewer.fs .vtext,.viewer.fs .vbar{opacity:0;pointer-events:none}
+.viewer.fs.hov .vtext,.viewer.fs.hov .vbar{opacity:1;pointer-events:auto}
 .viewer .stage .stamp{position:absolute;top:16px;left:50%;transform:translateX(-50%);background:var(--danger);color:#fff;font-weight:700;padding:6px 14px;border-radius:8px}
 .vbar{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;padding:12px;background:#121c27}
 .vbar .btn{background:#1f2c3b;border-color:#33465a;color:#fff}
@@ -192,7 +192,7 @@ td.rm button:hover{color:var(--danger)}
 <script src="install.js"></script>
 <script src="supabase.js"></script>
 <script>
-var APP_VERSION = '1.5.0';
+var APP_VERSION = '1.5.1';
 var JPG = ['jpg','jpeg','jpe'];
 var RAW = ['cr2','cr3','crw','nef','nrw','arw','srf','sr2','raf','orf','rw2','dng','pef','srw','3fr','erf','kdc','mrw','x3f','raw','iiq','rwl','dcr','mef','mos'];
 var SIDE = ['xmp','pp3','dop','pts'];
@@ -293,7 +293,7 @@ $('grid').addEventListener('click', function(e){
   if (e.target.closest('.star')){ var g2 = card._g; if (g2.copied) return; g2.best = !g2.best; if (g2.best) g2.marked = false; paintCard(card); refreshCount(); return; }
   openViewer(shown().indexOf(card._g));
 });
-function paintCard(card){ var g = card._g; card.classList.toggle('marked', g.marked); card.classList.toggle('best', g.best); card.querySelector('.chk').textContent = g.marked ? '✓' : ''; }
+function paintCard(card){ var g = card._g; card.classList.toggle('marked', !!g.marked); card.classList.toggle('best', !!g.best); card.querySelector('.chk').textContent = g.marked ? '✓' : ''; }
 function refreshCount(){ var m = groups.filter(function(g){return g.marked}).length, b = groups.filter(function(g){return g.best}).length; $('delBtn').textContent = 'Delete ' + m + (m === 1 ? ' photo' : ' photos'); $('delBtn').disabled = !m || busy; $('bestBtn').textContent = 'Copy ' + b + ' best'; $('bestBtn').disabled = !b || busy; }
 $('chips').addEventListener('click', function(e){ var b = e.target.closest('.chip'); if (b){ filter = b.dataset.f; render(); } });
 $('clearBtn').onclick = function(){ groups.forEach(function(g){g.marked=false; g.best=false}); render(); };
@@ -307,7 +307,7 @@ function openViewer(i){ if (i < 0) return; viewIdx = i; $('viewer').hidden = fal
 function closeViewer(){ try { if (document.fullscreenElement) document.exitFullscreen(); } catch(e){} $('viewer').hidden = true; document.body.style.overflow = ''; viewIdx = -1; if (curUrl){ URL.revokeObjectURL(curUrl); curUrl = null; } render(); }
 async function showView(){
   var list = shown(), g = list[viewIdx]; if (!g){ closeViewer(); return; }
-  $('stage').classList.toggle('marked', g.marked); $('stage').classList.toggle('best', g.best);
+  $('stage').classList.toggle('marked', !!g.marked); $('stage').classList.toggle('best', !!g.best);
   $('stamp').hidden = !(g.marked || g.best || g.copied); $('stamp').classList.toggle('gold', !g.marked);
   $('badge').hidden = !(g.marked || g.best || g.copied); $('badge').classList.toggle('gold', !g.marked); $('badge').textContent = g.marked ? 'D' : 'B';
   $('stamp').textContent = g.marked ? 'MARKED FOR DELETION' : g.copied ? '★ COPIED TO _best' : '★ BEST';
@@ -333,10 +333,10 @@ function toggleView(advance, which){
 }
 $('vprev').onclick = function(){nav(-1)}; $('vnext').onclick = function(){nav(1)};
 var idleT = null;
-function wake(){ var v = $('viewer'); v.classList.remove('idle'); clearTimeout(idleT); if (v.classList.contains('fs')) idleT = setTimeout(function(){ v.classList.add('idle'); }, 2200); }
-function toggleFull(){ var v = $('viewer'); try { if (document.fullscreenElement) document.exitFullscreen(); else if (v.requestFullscreen) v.requestFullscreen(); else { v.classList.toggle('fs'); wake(); } } catch(e){} }
-document.addEventListener('fullscreenchange', function(){ $('viewer').classList.toggle('fs', !!document.fullscreenElement); wake(); });
-$('viewer').addEventListener('mousemove', wake); $('viewer').addEventListener('touchstart', wake);
+function wake(e){ var v = $('viewer'); if (!e || e.type !== 'mousemove'){ return; } var y = e.clientY, h = window.innerHeight; v.classList.toggle('hov', y < 90 || y > h - 110); }
+function toggleFull(){ var v = $('viewer'); try { if (document.fullscreenElement) document.exitFullscreen(); else if (v.requestFullscreen) v.requestFullscreen(); else { v.classList.toggle('fs'); } } catch(e){} }
+document.addEventListener('fullscreenchange', function(){ $('viewer').classList.toggle('fs', !!document.fullscreenElement); $('viewer').classList.remove('hov'); });
+$('viewer').addEventListener('mousemove', wake);
 $('vfull').onclick = toggleFull;
 try { $('optAdv').checked = localStorage.getItem('pp-adv') !== '0'; } catch(e){}
 $('optAdv').onchange = function(){ try { localStorage.setItem('pp-adv', this.checked ? '1' : '0'); } catch(e){} };
@@ -349,7 +349,7 @@ document.addEventListener('keydown', function(e){
   else if (e.key === ' ' || e.key.toLowerCase() === 'd'){ e.preventDefault(); toggleView(true); }
   else if (e.key.toLowerCase() === 'b'){ toggleView(true,'best'); }
   else return;
-  wake(); e.preventDefault();
+  e.preventDefault();
 });
 
 /* delete */
