@@ -2,6 +2,10 @@
 
 All notable changes to Photo Pairs, newest first. The version number is also shown in the app header.
 
+## 2.1.0 - 2026-11-28
+- Library: month is now a number (01 to 12).
+- New GP column after HDD3. Tap it to paste a link (for example the Google Photos album); the box turns green with a link icon once a link is saved. Tap it again to open, change or remove the link.
+
 ## 2.0.0 - 2026-11-28
 - The Library tab was rebuilt from blank, and the old library data was cleared (a copy of the old list was kept in the database as a backup). It now has just these columns: Year, Month, Name, HDD1, HDD2, HDD3 and Status (free text), and a single filter on the year.
 - Tap an HDD box to mark a copy on that disk. Rows are listed newest year and month first; new rows are added at the top and syncing between your devices still works.

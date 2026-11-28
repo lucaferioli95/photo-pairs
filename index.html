@@ -94,6 +94,13 @@ table.lib2 input:focus,table.lib2 select:focus{outline:2px solid var(--accent,#d
 table.lib2 .f-year{width:64px}table.lib2 .f-month{width:76px}table.lib2 .f-name{min-width:200px}table.lib2 .f-status{min-width:240px}
 table.lib2 .hdd{width:44px;height:34px;border-radius:8px;border:2px solid var(--line);background:none;color:inherit;font-weight:800;font-size:16px}
 table.lib2 .hdd.on{background:#3f8a55;border-color:#3f8a55;color:#fff}
+table.lib2 .gp{width:44px;height:34px;border-radius:8px;border:2px solid var(--line);background:none;color:var(--muted);font-weight:800;font-size:16px}
+table.lib2 .gp.on{background:#3f8a55;border-color:#3f8a55;color:#fff}
+.gpdlg{position:fixed;inset:0;z-index:40;background:rgba(10,12,20,.5);display:flex;align-items:center;justify-content:center;padding:16px}
+.gpdlg[hidden]{display:none}
+.gpbox{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;width:100%;max-width:420px;display:grid;gap:10px;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+.gpbox input{width:100%;font:inherit;padding:9px 10px}
+.gprow{display:flex;gap:8px;flex-wrap:wrap}
 table.lib2 .rm{border:0;background:none;color:var(--muted);font-size:16px;padding:6px 8px}
 table.lib{border-collapse:collapse;width:100%;min-width:900px}
 table.lib th{position:sticky;top:0;text-align:center;font-size:12px;color:var(--muted);padding:8px 6px;background:var(--surface);border-bottom:1px solid var(--line);white-space:nowrap}
@@ -183,12 +190,13 @@ td.rm button:hover{color:var(--danger)}
     <span class="hint">← → move · D = delete mark · B = best · D / B again to undo · F = full screen</span>
   </div>
 </div>
+<div class="gpdlg" id="gpDlg" hidden><div class="gpbox"><b id="gpTitle">GP link</b><input type="url" class="inp" id="gpUrl" placeholder="Paste the link to the Google Photos album" inputmode="url" autocapitalize="off" autocomplete="off"><div class="gprow"><button class="btn primary" id="gpSave" type="button">Save</button><button class="btn" id="gpOpen" type="button">Open</button><button class="btn danger" id="gpClear" type="button">Remove</button><button class="btn" id="gpCancel" type="button">Cancel</button></div></div></div>
 <div class="toast" id="toast" hidden></div>
 <p class="foot">Version <span id="ver2"></span> · <a href="https://github.com/lucaferioli95/photo-pairs/blob/main/CHANGELOG.md">Changelog</a> · <span id="hostNote"></span></p>
 <script src="install.js"></script>
 <script src="supabase.js"></script>
 <script>
-var APP_VERSION = '2.0.0';
+var APP_VERSION = '2.1.0';
 var JPG = ['jpg','jpeg','jpe'];
 var RAW = ['cr2','cr3','crw','nef','nrw','arw','srf','sr2','raf','orf','rw2','dng','pef','srw','3fr','erf','kdc','mrw','x3f','raw','iiq','rwl','dcr','mef','mos'];
 var SIDE = ['xmp','pp3','dop','pts'];
@@ -433,26 +441,46 @@ function libShown(){
 }
 function rowHtml(r){
   return '<tr data-id="' + esc(r.id) + '"><td><input class="f-year" data-f="year" inputmode="numeric" maxlength="4" value="' + esc(r.year || '') + '" aria-label="Year"></td>' +
-    '<td><select class="f-month" data-f="month" aria-label="Month"><option value=""></option>' + MONTHS.map(function(m, i){ return '<option value="' + (i + 1) + '"' + (+r.month === i + 1 ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></td>' +
+    '<td><select class="f-month" data-f="month" aria-label="Month"><option value=""></option>' + MONTHS.map(function(m, i){ return '<option value="' + (i + 1) + '"' + (+r.month === i + 1 ? ' selected' : '') + '>' + String(i + 1).padStart(2, '0') + '</option>'; }).join('') + '</select></td>' +
     '<td><input class="f-name" data-f="name" value="' + esc(r.name || '') + '" placeholder="Name" aria-label="Name"></td>' +
     HDDS.map(function(k){ return '<td><button type="button" class="hdd' + (r[k] ? ' on' : '') + '" data-k="' + k + '" aria-label="' + k.toUpperCase() + '">' + (r[k] ? '✓' : '') + '</button></td>'; }).join('') +
+ '<td><button type="button" class="gp' + (r.gp ? ' on' : '') + '" aria-label="GP link" title="' + esc(r.gp || 'Add a link') + '">' + (r.gp ? '🔗' : '+') + '</button></td>' +
     '<td><input class="f-status" data-f="status" value="' + esc(r.status || '') + '" aria-label="Status"></td>' +
     '<td><button type="button" class="rm" title="Delete row" aria-label="Delete row">✕</button></td></tr>';
 }
 function libRender(focusId){
   yearPaint();
   var list = libShown();
-  $('libTable').innerHTML = '<tr><th>Year</th><th>Month</th><th>Name</th><th>HDD1</th><th>HDD2</th><th>HDD3</th><th>Status</th><th></th></tr>' +
-    (list.length ? list.map(rowHtml).join('') : '<tr><td colspan="8" style="padding:24px;color:var(--muted);text-align:center">No rows yet. Tap “+ Add row”.</td></tr>');
+  $('libTable').innerHTML = '<tr><th>Year</th><th>Month</th><th>Name</th><th>HDD1</th><th>HDD2</th><th>HDD3</th><th>GP</th><th>Status</th><th></th></tr>' +
+    (list.length ? list.map(rowHtml).join('') : '<tr><td colspan="9" style="padding:24px;color:var(--muted);text-align:center">No rows yet. Tap “+ Add row”.</td></tr>');
   $('libInfo').textContent = lib.year === 'all' ? '' : list.length + ' of ' + lib.rows.length + ' rows';
   if (focusId){ var el = $('libTable').querySelector('tr[data-id="' + focusId + '"] .f-name'); if (el) el.focus(); }
 }
 function rowOf(el){ var tr = el.closest('tr'); return tr && lib.rows.find(function(r){ return r.id === tr.dataset.id; }); }
 $('yearSel').onchange = function(){ lib.year = this.value; libRender(); };
 $('addRow').onclick = function(){
-  var r = {id: uid(), year: lib.year !== 'all' ? lib.year : String(new Date().getFullYear()), month: '', name: '', h1: '', h2: '', h3: '', status: '', t: Date.now()};
+  var r = {id: uid(), year: lib.year !== 'all' ? lib.year : String(new Date().getFullYear()), month: '', name: '', h1: '', h2: '', h3: '', gp: '', status: '', t: Date.now()};
   lib.rows.unshift(r); libSave(); libRender(r.id);
 };
+var gpRow = null, gpBtn = null;
+function openGp(r, btn){
+  gpRow = r; gpBtn = btn; $('gpTitle').textContent = 'GP link' + (r.name ? ' · ' + r.name : '');
+  $('gpUrl').value = r.gp || ''; $('gpOpen').hidden = !r.gp; $('gpClear').hidden = !r.gp; $('gpDlg').hidden = false;
+  setTimeout(function(){ $('gpUrl').focus(); }, 30);
+}
+function gpClose(){ $('gpDlg').hidden = true; gpRow = null; gpBtn = null; }
+function gpPaint(){ if (!gpRow || !gpBtn) return; gpBtn.classList.toggle('on', !!gpRow.gp); gpBtn.textContent = gpRow.gp ? '🔗' : '+'; gpBtn.title = gpRow.gp || 'Add a link'; }
+$('gpSave').onclick = function(){
+  var v = $('gpUrl').value.trim();
+  if (v && !/^https?:\/\//i.test(v)) v = 'https://' + v;
+  if (v && !/^https?:\/\/[^\s.]+\.[^\s]+$/i.test(v)){ toast('That does not look like a link'); return; }
+  gpRow.gp = v; touch(gpRow); libSave(); gpPaint(); gpClose();
+};
+$('gpClear').onclick = function(){ gpRow.gp = ''; touch(gpRow); libSave(); gpPaint(); gpClose(); };
+$('gpOpen').onclick = function(){ if (gpRow && gpRow.gp) window.open(gpRow.gp, '_blank', 'noopener'); };
+$('gpCancel').onclick = gpClose;
+$('gpDlg').addEventListener('click', function(e){ if (e.target === $('gpDlg')) gpClose(); });
+$('gpUrl').addEventListener('keydown', function(e){ if (e.key === 'Enter') $('gpSave').click(); else if (e.key === 'Escape') gpClose(); });
 function onField(e){
   var f = e.target.dataset.f; if (!f) return; var r = rowOf(e.target); if (!r) return;
   var v = e.target.value; if (f === 'year'){ v = v.replace(/\D/g, '').slice(0, 4); if (v !== e.target.value) e.target.value = v; }
@@ -462,6 +490,8 @@ function onField(e){
 $('libTable').addEventListener('input', onField);
 $('libTable').addEventListener('change', onField);
 $('libTable').addEventListener('click', function(e){
+  var g = e.target.closest('.gp');
+  if (g){ var rg = rowOf(g); if (rg) openGp(rg, g); return; }
   var h = e.target.closest('.hdd'), rm = e.target.closest('.rm');
   if (h){ var r = rowOf(h); if (!r) return; r[h.dataset.k] = r[h.dataset.k] ? '' : '✓'; touch(r); libSave(); h.classList.toggle('on', !!r[h.dataset.k]); h.textContent = r[h.dataset.k] ? '✓' : ''; }
   else if (rm){ var r2 = rowOf(rm); if (r2 && confirm('Delete "' + (r2.name || 'this row') + '"?')){ lib.rows = lib.rows.filter(function(x){ return x !== r2; }); lib.del[r2.id] = Date.now(); libSave(); libRender(); } }
