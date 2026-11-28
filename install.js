@@ -73,3 +73,18 @@
     evt.userChoice.finally(function () { evt = null; });
   });
 })();
+
+/* Shared "Refresh" link: put <button id="refreshBtn"> in the footer. Clears the service worker and cached files, then reloads from the website. Saved data is not touched. */
+(function () {
+  var b = document.getElementById('refreshBtn');
+  if (!b) return;
+  b.addEventListener('click', function () {
+    b.disabled = true; b.textContent = 'Refreshing…';
+    var jobs = [];
+    try { if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })); } catch (e) {}
+    try { if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); })); } catch (e) {}
+    Promise.all(jobs).catch(function () {}).then(function () {
+      return fetch(location.href, { cache: 'reload' }).catch(function () {});
+    }).then(function () { location.reload(); });
+  });
+})();

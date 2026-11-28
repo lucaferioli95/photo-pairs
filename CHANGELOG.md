@@ -2,6 +2,9 @@
 
 All notable changes to Photo Pairs, newest first. The version number is also shown in the app header.
 
+## 2.1.1 - 2026-11-28
+- New Refresh link in the footer: clears the app's cached files and reloads it from the website, so you can pick up a new version straight away. Your saved data is not touched.
+
 ## 2.1.0 - 2026-11-28
 - Library: month is now a number (01 to 12).
 - New GP column after HDD3. Tap it to paste a link (for example the Google Photos album); the box turns green with a link icon once a link is saved. Tap it again to open, change or remove the link.
