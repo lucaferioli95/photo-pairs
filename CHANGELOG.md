@@ -2,6 +2,9 @@
 
 All notable changes to Photo Pairs, newest first. The version number is also shown in the app header.
 
+## 2.2.0 - 2026-11-28
+- Library: the HDD boxes now have a third state. Tap cycles empty → green ✓ (copy is on that disk) → red ✕ (not on that disk) → empty.
+
 ## 2.1.1 - 2026-11-28
 - New Refresh link in the footer: clears the app's cached files and reloads it from the website, so you can pick up a new version straight away. Your saved data is not touched.
 
