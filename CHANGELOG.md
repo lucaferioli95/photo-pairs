@@ -2,6 +2,11 @@
 
 All notable changes to Photo Pairs, newest first. The version number is also shown in the app header.
 
+## 2.0.0 - 2026-11-28
+- The Library tab was rebuilt from blank, and the old library data was cleared (a copy of the old list was kept in the database as a backup). It now has just these columns: Year, Month, Name, HDD1, HDD2, HDD3 and Status (free text), and a single filter on the year.
+- Tap an HDD box to mark a copy on that disk. Rows are listed newest year and month first; new rows are added at the top and syncing between your devices still works.
+- The old stages, safety flag, places dashboard, import, columns and CSV export were removed for now.
+
 ## 1.5.1 - 2026-11-15
 - Fixed a yellow frame that could show around a photo the first time it was loaded in the viewer (a photo with no Best/Delete state yet was being treated as marked).
 - Full screen: the top and bottom bars stay hidden while you move through photos, and only appear when the mouse is near the top or bottom edge.

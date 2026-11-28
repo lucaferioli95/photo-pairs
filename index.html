@@ -85,6 +85,16 @@ main{padding:8px 20px 80px}
 .tab.on{color:var(--fg);border-bottom-color:var(--gold)}
 .inp{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:8px;padding:7px 10px;font:inherit}
 .tblwrap{overflow-x:auto;margin-top:10px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+table.lib2{border-collapse:collapse;width:100%;min-width:760px}
+table.lib2 th{position:sticky;top:0;text-align:left;font-size:12px;color:var(--muted);padding:8px 6px;background:var(--surface);border-bottom:1px solid var(--line);z-index:1}
+table.lib2 td{border-bottom:1px solid var(--line);padding:3px 4px}
+table.lib2 input,table.lib2 select{width:100%;font:inherit;color:inherit;background:transparent;border:1px solid transparent;border-radius:6px;padding:7px 6px}
+table.lib2 input:hover,table.lib2 select:hover{border-color:var(--line)}
+table.lib2 input:focus,table.lib2 select:focus{outline:2px solid var(--accent,#d98a85);background:var(--surface)}
+table.lib2 .f-year{width:64px}table.lib2 .f-month{width:76px}table.lib2 .f-name{min-width:200px}table.lib2 .f-status{min-width:240px}
+table.lib2 .hdd{width:44px;height:34px;border-radius:8px;border:2px solid var(--line);background:none;color:inherit;font-weight:800;font-size:16px}
+table.lib2 .hdd.on{background:#3f8a55;border-color:#3f8a55;color:#fff}
+table.lib2 .rm{border:0;background:none;color:var(--muted);font-size:16px;padding:6px 8px}
 table.lib{border-collapse:collapse;width:100%;min-width:900px}
 table.lib th{position:sticky;top:0;text-align:center;font-size:12px;color:var(--muted);padding:8px 6px;background:var(--surface);border-bottom:1px solid var(--line);white-space:nowrap}
 table.lib th:first-child{text-align:left;padding-left:12px}
@@ -149,28 +159,14 @@ td.rm button:hover{color:var(--danger)}
   </div>
   <div id="paneLib" hidden>
     <div class="bar">
-      <div class="chips" id="yearChips"></div>
-      <input type="search" id="libSearch" placeholder="Search albums…" class="inp" style="max-width:220px">
-      <select class="inp" id="sortSel" title="Sort the list"><option value="manual">Sort: as added</option><option value="asc">Sort: oldest first</option><option value="desc">Sort: newest first</option></select>
+      <select class="inp" id="yearSel" aria-label="Year"></select>
+      <span class="info" id="libInfo" style="margin:0"></span>
       <span class="spacer"></span>
       <span id="syncUi" style="font-size:13px;color:var(--muted);display:flex;gap:8px;align-items:center"></span>
-      <button class="btn" id="colBtn" type="button">Columns…</button>
-      <button class="btn" id="impBtn" type="button">Import…</button>
-      <button class="btn" id="expBtn" type="button">Export CSV</button>
       <button class="btn primary" id="addRow" type="button">+ Add row</button>
     </div>
-    <div class="dash" id="libDash"></div>
-    <div class="places" id="libPlaces"></div>
-    <div class="info" id="libInfo"></div>
-    <div class="tblwrap"><table class="lib" id="libTable"></table></div>
-    <p class="legend">Tap a place to cycle: empty &rarr; <b>✓</b> copied &rarr; <b>✓✓</b> checked (you opened it and it is fine) &rarr; – not needed. An album is <b>safe</b> (<span class="sf ok"></span>) when it is in at least 2 places and at least one is not the computer or an SD card; otherwise it is <b>at risk</b> (<span class="sf bad"></span>).</p>
-    <div id="impBox" class="warn" style="background:var(--surface);border:1px solid var(--line)" hidden>
-      <b>Import rows</b>
-      <p style="margin:6px 0;color:var(--muted)">Copy rows from a spreadsheet (or a CSV) and paste them here. Use one line per album: name, year, then one value per column. A first line with column names is recognised. Y or X becomes ✓, a dash becomes –, other text is kept.</p>
-      <textarea id="impText" class="inp" rows="8" style="width:100%;font-family:ui-monospace,monospace;font-size:12px"></textarea>
-      <div style="display:flex;gap:8px;margin-top:8px"><button class="btn primary" id="impGo" type="button">Add these rows</button><button class="btn" id="impCancel" type="button">Cancel</button><label style="margin-left:auto;display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="impReplace"> Replace everything already in the list</label></div>
-    </div>
-    <p class="hint" style="color:var(--muted);font-size:12px;margin-top:10px">Tap a cell to cycle: empty → ✓ → – . Double-click (or long-press) a cell to type your own text. Sign in to keep the list in sync across your devices; it is always saved on this device too, and Export CSV gives a backup.</p>
+    <div class="tblwrap"><table class="lib2" id="libTable"></table></div>
+    <p class="hint" style="color:var(--muted);font-size:12px;margin-top:10px">Tap an HDD box to mark that a copy of the album is on that disk. Everything is saved on this device; sign in to keep it in sync across your devices.</p>
   </div>
 </main>
 <div class="viewer" id="viewer" hidden>
@@ -192,7 +188,7 @@ td.rm button:hover{color:var(--danger)}
 <script src="install.js"></script>
 <script src="supabase.js"></script>
 <script>
-var APP_VERSION = '1.5.1';
+var APP_VERSION = '2.0.0';
 var JPG = ['jpg','jpeg','jpe'];
 var RAW = ['cr2','cr3','crw','nef','nrw','arw','srf','sr2','raf','orf','rw2','dng','pef','srw','3fr','erf','kdc','mrw','x3f','raw','iiq','rwl','dcr','mef','mos'];
 var SIDE = ['xmp','pp3','dop','pts'];
@@ -412,157 +408,79 @@ $('delBtn').onclick = async function(){
 };
 
 /* ---------- Library tab ---------- */
-var LIBKEY = 'pp-library-v1';
-var DEFCOLS = ['Review','Stampa','Computer','HD1','HD2','GP','MicroSD'];
-var STAGES = [['', 'No stage'], ['imported', 'Imported'], ['reviewed', 'Reviewed'], ['selected', 'Selected'], ['done', 'Edited / printed']];
+var LIBKEY = 'pp-library-v2';
+try { localStorage.removeItem('pp-library-v1'); } catch(e){}
 var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-var lib = {cols: DEFCOLS.slice(), rows: [], del: {}, colsT: 0, year: 'all', q: '', f: 'all', miss: '', sort: 'manual'};
-try { lib.sort = localStorage.getItem('pp-sort') || 'manual'; } catch(e){}
-// Columns that are a step in the work rather than a place a copy is kept.
-function isPlace(c){ return !/^(review|stampa|print|stage)/i.test(c); }
-function isVolatile(c){ return /computer|pc|laptop|sd/i.test(c); }
-function hasCopy(v){ return !!v && v !== '–'; }
-function placesOf(r){ return lib.cols.filter(function(c){ return isPlace(c) && hasCopy(r.v[c]); }); }
-function isSafe(r){ var p = placesOf(r); return p.length >= 2 && p.some(function(c){ return !isVolatile(c); }); }
-function stageOf(r){ return r.stage || ''; }
-try { var sv = JSON.parse(localStorage.getItem(LIBKEY) || 'null'); if (sv && sv.rows) { lib.cols = sv.cols || DEFCOLS.slice(); lib.rows = sv.rows; lib.del = sv.del || {}; lib.colsT = sv.colsT || 0; } } catch(e){}
+var HDDS = ['h1', 'h2', 'h3'];
+var lib = {rows: [], del: {}, year: 'all'};
+try { var sv = JSON.parse(localStorage.getItem(LIBKEY) || 'null'); if (sv && sv.rows) { lib.rows = sv.rows; lib.del = sv.del || {}; } } catch(e){}
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}
-function libSave(){ try { localStorage.setItem(LIBKEY, JSON.stringify({cols: lib.cols, rows: lib.rows, del: lib.del, colsT: lib.colsT})); } catch(e){ toast('Could not save on this device: ' + e.message); } syncSoon(); }
+function libSave(){ try { localStorage.setItem(LIBKEY, JSON.stringify({rows: lib.rows, del: lib.del})); } catch(e){ toast('Could not save on this device: ' + e.message); } syncSoon(); }
 function touch(r){ r.t = Date.now(); }
-function uid(){ return Math.random().toString(36).slice(2,10); }
-function normVal(v){ v = (v||'').trim(); if (!v) return ''; if (/^(y|x|yes|si|sì|✓|✔|v)$/i.test(v)) return '✓'; if (/^(yy|vv|✓✓|✔✔|ok)$/i.test(v)) return '✓✓'; if (/^[-–—]$/.test(v)) return '–'; return v; }
-function libYears(){ var y = {}; lib.rows.forEach(function(r){ if (r.year) y[r.year] = (y[r.year]||0)+1; }); return Object.keys(y).sort(function(a,b){return b-a}).map(function(k){return [k,y[k]]}); }
-function passF(r){
-  if (lib.f === 'review') return stageOf(r) === '' || stageOf(r) === 'imported';
-  if (lib.f === 'select') return stageOf(r) === 'reviewed';
-  if (lib.f === 'risk') return !isSafe(r);
-  if (lib.f === 'done') return stageOf(r) === 'done';
-  return true;
+function uid(){ return Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-3); }
+function libYears(){ var y = {}; lib.rows.forEach(function(r){ var k = r.year || ''; y[k] = (y[k] || 0) + 1; }); return Object.keys(y).sort(function(a, b){ return (+b || 0) - (+a || 0); }).map(function(k){ return [k, y[k]]; }); }
+function yearPaint(){
+  var ys = libYears(), cur = lib.year;
+  if (cur !== 'all' && !ys.some(function(x){ return x[0] === cur; })) cur = lib.year = 'all';
+  $('yearSel').innerHTML = '<option value="all">All years (' + lib.rows.length + ')</option>' + ys.map(function(x){ return '<option value="' + esc(x[0]) + '">' + (x[0] || 'No year') + ' (' + x[1] + ')</option>'; }).join('');
+  $('yearSel').value = cur;
 }
-function when(r){ return (Number(r.year) || 0) * 13 + (Number(r.month) || 0); }
-function libShown(){ var q = lib.q.toLowerCase(); var out = lib.rows.filter(function(r){ return (lib.year === 'all' || String(r.year) === lib.year) && (!q || r.name.toLowerCase().includes(q)) && passF(r) && (!lib.miss || !hasCopy(r.v[lib.miss])); });
-  if (lib.sort === 'asc' || lib.sort === 'desc'){ var d = lib.sort === 'asc' ? 1 : -1; out = out.map(function(r,i){ return [r,i]; }).sort(function(a,b){ var wa = when(a[0]), wb = when(b[0]); if (!wa !== !wb) return wa ? -1 : 1; return (wa - wb) * d || a[1] - b[1]; }).map(function(x){ return x[0]; }); }
-  return out; }
-function libDash(){
-  var all = lib.rows, n = function(fn){ return all.filter(fn).length; };
-  var t = [['all','All albums', all.length], ['review','To review', n(function(r){ return stageOf(r) === '' || stageOf(r) === 'imported'; })], ['select','To select', n(function(r){ return stageOf(r) === 'reviewed'; })], ['risk','At risk', n(function(r){ return !isSafe(r); })], ['done','Edited / printed', n(function(r){ return stageOf(r) === 'done'; })]];
-  $('libDash').innerHTML = t.map(function(x){ return '<button type="button" class="tile' + (lib.f === x[0] ? ' on' : '') + (x[0] === 'risk' && x[2] ? ' warn' : '') + '" data-f="' + x[0] + '"><b>' + x[2] + '</b><span>' + x[1] + '</span></button>'; }).join('');
-  var pl = lib.cols.filter(isPlace);
-  $('libPlaces').innerHTML = pl.map(function(c){ var k = all.filter(function(r){ return hasCopy(r.v[c]); }).length; return esc(c) + ' <b>' + k + '</b>'; }).join(' &middot; ') +
-    ' &nbsp; <select class="inp" id="missSel" style="padding:3px 6px;font-size:12px"><option value="">Show all</option>' + pl.map(function(c){ return '<option value="' + esc(c) + '"' + (lib.miss === c ? ' selected' : '') + '>Missing from ' + esc(c) + '</option>'; }).join('') + '</select>';
+function libShown(){
+  var list = lib.rows.filter(function(r){ return lib.year === 'all' || String(r.year || '') === lib.year; });
+  return list.map(function(r, i){ return [r, i]; }).sort(function(a, b){
+    return ((+b[0].year || 0) - (+a[0].year || 0)) || ((+b[0].month || 0) - (+a[0].month || 0)) || (a[1] - b[1]);
+  }).map(function(x){ return x[0]; });
+}
+function rowHtml(r){
+  return '<tr data-id="' + esc(r.id) + '"><td><input class="f-year" data-f="year" inputmode="numeric" maxlength="4" value="' + esc(r.year || '') + '" aria-label="Year"></td>' +
+    '<td><select class="f-month" data-f="month" aria-label="Month"><option value=""></option>' + MONTHS.map(function(m, i){ return '<option value="' + (i + 1) + '"' + (+r.month === i + 1 ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></td>' +
+    '<td><input class="f-name" data-f="name" value="' + esc(r.name || '') + '" placeholder="Name" aria-label="Name"></td>' +
+    HDDS.map(function(k){ return '<td><button type="button" class="hdd' + (r[k] ? ' on' : '') + '" data-k="' + k + '" aria-label="' + k.toUpperCase() + '">' + (r[k] ? '✓' : '') + '</button></td>'; }).join('') +
+    '<td><input class="f-status" data-f="status" value="' + esc(r.status || '') + '" aria-label="Status"></td>' +
+    '<td><button type="button" class="rm" title="Delete row" aria-label="Delete row">✕</button></td></tr>';
 }
 function libRender(focusId){
-  var ys = libYears();
-  $('yearChips').innerHTML = '<button type="button" class="chip' + (lib.year==='all'?' on':'') + '" data-y="all">All<span>' + lib.rows.length + '</span></button>' +
-    ys.map(function(y){ return '<button type="button" class="chip' + (lib.year===y[0]?' on':'') + '" data-y="' + y[0] + '">' + y[0] + '<span>' + y[1] + '</span></button>'; }).join('');
+  yearPaint();
   var list = libShown();
-  libDash(); $('sortSel').value = lib.sort;
-  var head = '<tr><th>Album / shoot</th><th>Year</th><th>Month</th><th>Stage</th>' + lib.cols.map(function(c){ return '<th>' + esc(c) + '</th>'; }).join('') + '<th>Safe</th><th></th></tr>';
-  var body = list.map(function(r){
-    return '<tr data-id="' + r.id + '"><td class="nm"><input data-f="name" value="' + esc(r.name) + '" placeholder="Name"></td><td class="yr"><input data-f="year" inputmode="numeric" value="' + esc(String(r.year||'')) + '"></td>' +
-      '<td class="stg"><select data-f="month"><option value="">–</option>' + MONTHS.map(function(m,i){ return '<option value="' + (i+1) + '"' + (Number(r.month) === i+1 ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></td>' +
-      '<td class="stg"><select data-f="stage" class="s-' + stageOf(r) + '">' + STAGES.map(function(s){ return '<option value="' + s[0] + '"' + (stageOf(r) === s[0] ? ' selected' : '') + '>' + s[1] + '</option>'; }).join('') + '</select></td>' +
-      lib.cols.map(function(c,i){ var v = r.v[c] || '', cls = v === '✓' ? ' y' : v === '✓✓' ? ' v' : v === '–' ? ' n' : v ? ' t' : '';
-        return '<td><button type="button" class="cell' + cls + '" data-c="' + esc(c) + '">' + (v ? esc(v) : '·') + '</button></td>'; }).join('') +
-      '<td title="' + (isSafe(r) ? 'In ' + placesOf(r).join(', ') : 'Needs a second copy, away from the computer / SD card') + '"><span class="sf ' + (isSafe(r) ? 'ok' : 'bad') + '"></span></td>' +
-      '<td class="rm"><button type="button" title="Delete row">×</button></td></tr>';
-  }).join('');
-  $('libTable').innerHTML = head + (body || '<tr><td colspan="' + (lib.cols.length+6) + '" style="padding:24px;color:var(--muted)">No rows yet. Add one, or use Import to paste your list.</td></tr>');
-  $('libInfo').textContent = list.length + ' of ' + lib.rows.length + ' albums' + (lib.year !== 'all' ? ' in ' + lib.year : '');
-  if (focusId){ var el = document.querySelector('tr[data-id="' + focusId + '"] input'); if (el){ el.focus(); el.scrollIntoView({block:'center'}); } }
+  $('libTable').innerHTML = '<tr><th>Year</th><th>Month</th><th>Name</th><th>HDD1</th><th>HDD2</th><th>HDD3</th><th>Status</th><th></th></tr>' +
+    (list.length ? list.map(rowHtml).join('') : '<tr><td colspan="8" style="padding:24px;color:var(--muted);text-align:center">No rows yet. Tap “+ Add row”.</td></tr>');
+  $('libInfo').textContent = lib.year === 'all' ? '' : list.length + ' of ' + lib.rows.length + ' rows';
+  if (focusId){ var el = $('libTable').querySelector('tr[data-id="' + focusId + '"] .f-name'); if (el) el.focus(); }
 }
-$('yearChips').addEventListener('click', function(e){ var b = e.target.closest('.chip'); if (b){ lib.year = b.dataset.y; libRender(); } });
-$('libDash').addEventListener('click', function(e){ var b = e.target.closest('.tile'); if (b){ lib.f = (lib.f === b.dataset.f ? 'all' : b.dataset.f); libRender(); } });
-$('libPlaces').addEventListener('change', function(e){ if (e.target.id === 'missSel'){ lib.miss = e.target.value; libRender(); } });
-$('sortSel').onchange = function(){ lib.sort = this.value; try { localStorage.setItem('pp-sort', lib.sort); } catch(e){} libRender(); };
-$('libSearch').oninput = function(){ lib.q = this.value; libRender(); };
-$('addRow').onclick = function(){
-  var r = {id: uid(), name: '', year: lib.year !== 'all' ? Number(lib.year) : new Date().getFullYear(), month: '', v: {}, t: Date.now()};
-  lib.rows.push(r); libSave(); libRender(r.id);
-};
 function rowOf(el){ var tr = el.closest('tr'); return tr && lib.rows.find(function(r){ return r.id === tr.dataset.id; }); }
-$('libTable').addEventListener('change', function(e){
-  var r = rowOf(e.target), f = e.target.dataset.f; if (!r || !f) return;
-  touch(r); if (f === 'month'){ r.month = e.target.value ? Number(e.target.value) : ''; libSave(); libRender(); return; }
-  if (f === 'stage'){ r.stage = e.target.value; libSave(); libRender(); return; }
-  if (f === 'year'){ var n = parseInt(e.target.value, 10); r.year = isNaN(n) ? '' : n; libSave(); libRender(); } else { r.name = e.target.value; libSave(); }
-});
-var lpTimer = null, lpFired = false;
-function editCell(btn){
-  var r = rowOf(btn), c = btn.dataset.c; if (!r) return;
-  var t = prompt(c + ' for "' + r.name + '" (leave empty to clear):', r.v[c] || ''); if (t === null) return;
-  t = normVal(t); if (t) r.v[c] = t; else delete r.v[c]; touch(r); libSave(); libRender();
+$('yearSel').onchange = function(){ lib.year = this.value; libRender(); };
+$('addRow').onclick = function(){
+  var r = {id: uid(), year: lib.year !== 'all' ? lib.year : String(new Date().getFullYear()), month: '', name: '', h1: '', h2: '', h3: '', status: '', t: Date.now()};
+  lib.rows.unshift(r); libSave(); libRender(r.id);
+};
+function onField(e){
+  var f = e.target.dataset.f; if (!f) return; var r = rowOf(e.target); if (!r) return;
+  var v = e.target.value; if (f === 'year'){ v = v.replace(/\D/g, '').slice(0, 4); if (v !== e.target.value) e.target.value = v; }
+  r[f] = v; touch(r); libSave();
+  if (f === 'year') { var keep = lib.year; yearPaint(); $('yearSel').value = keep === 'all' || libYears().some(function(x){ return x[0] === keep; }) ? keep : 'all'; }
 }
+$('libTable').addEventListener('input', onField);
+$('libTable').addEventListener('change', onField);
 $('libTable').addEventListener('click', function(e){
-  var cell = e.target.closest('.cell'), rm = e.target.closest('.rm button');
-  if (cell){
-    if (lpFired){ lpFired = false; return; }
-    var r = rowOf(cell), c = cell.dataset.c, v = r.v[c] || '';
-    var nx = v === '' ? '✓' : v === '✓' ? '✓✓' : v === '✓✓' ? '–' : v === '–' ? '' : ''; if (nx) r.v[c] = nx; else delete r.v[c]; touch(r);
-    libSave(); cell.textContent = nx || '·'; cell.className = 'cell' + (nx === '✓' ? ' y' : nx === '✓✓' ? ' v' : nx === '–' ? ' n' : ''); libRender(); return;
-  }
-  if (rm){ var r2 = rowOf(rm); if (r2 && confirm('Delete "' + (r2.name || 'this row') + '"?')){ lib.rows = lib.rows.filter(function(x){return x !== r2}); lib.del[r2.id] = Date.now(); libSave(); libRender(); } }
+  var h = e.target.closest('.hdd'), rm = e.target.closest('.rm');
+  if (h){ var r = rowOf(h); if (!r) return; r[h.dataset.k] = r[h.dataset.k] ? '' : '✓'; touch(r); libSave(); h.classList.toggle('on', !!r[h.dataset.k]); h.textContent = r[h.dataset.k] ? '✓' : ''; }
+  else if (rm){ var r2 = rowOf(rm); if (r2 && confirm('Delete "' + (r2.name || 'this row') + '"?')){ lib.rows = lib.rows.filter(function(x){ return x !== r2; }); lib.del[r2.id] = Date.now(); libSave(); libRender(); } }
 });
-$('libTable').addEventListener('dblclick', function(e){ var cell = e.target.closest('.cell'); if (cell) editCell(cell); });
-$('libTable').addEventListener('pointerdown', function(e){ var cell = e.target.closest('.cell'); if (!cell || e.pointerType === 'mouse') return; lpFired = false; lpTimer = setTimeout(function(){ lpFired = true; editCell(cell); }, 550); });
-['pointerup','pointercancel','pointermove'].forEach(function(t){ $('libTable').addEventListener(t, function(){ clearTimeout(lpTimer); }); });
-/* columns */
-$('colBtn').onclick = function(){
-  var a = prompt('Columns: ' + lib.cols.join(', ') + '\n\nType a new column name to ADD it, or an existing name to REMOVE it (its values are deleted):'); if (!a) return; a = a.trim(); if (!a) return;
-  var i = lib.cols.findIndex(function(c){ return c.toLowerCase() === a.toLowerCase(); });
-  if (i >= 0){ if (!confirm('Remove column "' + lib.cols[i] + '" and its values from every row?')) return; var nm = lib.cols[i]; lib.cols.splice(i,1); lib.rows.forEach(function(r){ delete r.v[nm]; touch(r); }); }
-  else lib.cols.push(a);
-  lib.colsT = Date.now();
-  libSave(); libRender();
-};
-/* import / export */
-function parseTable(txt){
-  var delim = txt.indexOf('\t') >= 0 ? '\t' : txt.split('\n')[0].includes(';') ? ';' : ',';
-  return txt.replace(/\r/g,'').split('\n').filter(function(l){ return l.trim(); }).map(function(l){ return l.split(delim).map(function(x){ return x.replace(/^"|"$/g,'').trim(); }); });
-}
-$('impBtn').onclick = function(){ $('impBox').hidden = false; $('impText').focus(); };
-$('impCancel').onclick = function(){ $('impBox').hidden = true; };
-$('impGo').onclick = function(){
-  var rows = parseTable($('impText').value); if (!rows.length){ toast('Nothing to import.'); return; }
-  var cols = lib.cols.slice();
-  if (rows[0].length > 1 && /^(year|anno)$/i.test(rows[0][1]) || /^(name|album|nome)$/i.test(rows[0][0])){
-    cols = rows[0].slice(2).filter(Boolean); rows.shift();
-    cols.forEach(function(c){ if (/^(stage|month)$/i.test(c)) return; if (!lib.cols.some(function(x){ return x.toLowerCase() === c.toLowerCase(); })) lib.cols.push(c); });
-    cols = cols.map(function(c){ return /^stage$/i.test(c) ? 'Stage' : /^month$/i.test(c) ? 'Month' : lib.cols.find(function(x){ return x.toLowerCase() === c.toLowerCase(); }); });
-  }
-  var out = rows.map(function(p){
-    var yr = parseInt(p[1], 10), v = {};
-    var stg = '', mon = '';
-    cols.forEach(function(c,i){ if (c === 'Month'){ var mv = (p[2+i] || '').trim().toLowerCase(), mi = MONTHS.findIndex(function(m){ return mv.slice(0,3) === m.toLowerCase(); }); mon = mi >= 0 ? mi + 1 : (parseInt(mv, 10) >= 1 && parseInt(mv, 10) <= 12 ? parseInt(mv, 10) : ''); return; } if (c === 'Stage'){ var sv2 = (p[2+i] || '').toLowerCase(); var m = STAGES.find(function(s){ return s[0] && (s[0] === sv2 || s[1].toLowerCase() === sv2); }); stg = m ? m[0] : ''; return; } var x = normVal(p[2+i]); if (x) v[c] = x; });
-    return {id: uid(), name: p[0] || '', year: isNaN(yr) ? '' : yr, stage: stg, month: mon, v: v, t: Date.now()};
-  });
-  lib.colsT = Date.now();
-  if ($('impReplace').checked){ lib.rows.forEach(function(x){ lib.del[x.id] = Date.now(); }); lib.rows = out; } else lib.rows = lib.rows.concat(out);
-  libSave(); $('impBox').hidden = true; $('impText').value = ''; libRender(); toast('Added ' + out.length + ' rows');
-};
-$('expBtn').onclick = function(){
-  function q(x){ x = String(x == null ? '' : x); return /[",\n;]/.test(x) ? '"' + x.replace(/"/g,'""') + '"' : x; }
-  var lines = [['Name','Year'].concat(lib.cols).concat(['Stage','Month']).map(q).join(',')].concat(libShown().map(function(r){ return [r.name, r.year].concat(lib.cols.map(function(c){ return r.v[c] || ''; })).concat([r.stage || '', r.month ? MONTHS[r.month-1] : '']).map(q).join(','); }));
-  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\n')], {type:'text/csv'}));
-  a.download = 'photo-library' + (lib.year !== 'all' ? '-' + lib.year : '') + '.csv'; a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
-};
 
 /* ---------- Sync (Supabase, same project and sign-in list as the Control Room) ---------- */
 var SB_URL = 'https://jsddqdmaatosqvbdrzjo.supabase.co';
 var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpzZGRxZG1hYXRvc3F2YmRyempvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc0OTkwMTEsImV4cCI6MjEwMzA3NTAxMX0.sHI2j5w3xjRJhkD9EUqU2l1ZxgW164DqyIdEyGGgAXs';
-var DOC_ID = 'photo-library/main', TABLE = 'control_room_docs';
+var DOC_ID = 'photo-library/v2', TABLE = 'control_room_docs';
 var sb = null, sess = null, syncState = 'off', syncMsg = '', syncTimer = null, pushing = false;
 function mergeDocs(a, b){
   var rows = {}, del = {};
   [a, b].forEach(function(d){ Object.keys(d.del || {}).forEach(function(k){ del[k] = Math.max(del[k] || 0, d.del[k]); }); });
   [a, b].forEach(function(d){ (d.rows || []).forEach(function(r){ var o = rows[r.id]; if (!o || (r.t || 0) >= (o.t || 0)) rows[r.id] = r; }); });
   var out = [], seen = {};
-  // keep the local order, then add rows that only exist on the other side
-  (a.rows || []).concat(b.rows || []).forEach(function(r){ if (seen[r.id]) return; seen[r.id] = 1; var m = rows[r.id]; if ((del[r.id] || 0) >= (m.t || 0) && del[r.id]) return; out.push(m); });
-  var useA = (a.colsT || 0) >= (b.colsT || 0);
-  return {cols: (useA ? a.cols : b.cols).slice(), colsT: Math.max(a.colsT || 0, b.colsT || 0), rows: out, del: del};
+  (a.rows || []).concat(b.rows || []).forEach(function(r){ if (seen[r.id]) return; seen[r.id] = 1; var m = rows[r.id]; if (del[r.id] && del[r.id] >= (m.t || 0)) return; out.push(m); });
+  return {rows: out, del: del};
 }
-function sameDoc(a, b){ return JSON.stringify([a.cols, a.rows, a.colsT]) === JSON.stringify([b.cols, b.rows, b.colsT]); }
+function sameDoc(a, b){ return JSON.stringify(a.rows) === JSON.stringify(b.rows) && JSON.stringify(a.del || {}) === JSON.stringify(b.del || {}); }
 function syncPaint(){
   var el = $('syncUi'); if (!el) return;
   if (!sb){ el.textContent = ''; return; }
@@ -576,16 +494,16 @@ async function syncNow(){
   try {
     var got = await sb.from(TABLE).select('value').eq('id', DOC_ID).maybeSingle();
     if (got.error) throw got.error;
-    var local = {cols: lib.cols, colsT: lib.colsT, rows: lib.rows, del: lib.del}, remote = got.data && got.data.value;
+    var local = {rows: lib.rows, del: lib.del}, remote = got.data && got.data.value;
     var merged = remote ? mergeDocs(local, remote) : local;
-    var changedLocal = !sameDoc(merged, local) || JSON.stringify(merged.del) !== JSON.stringify(local.del);
-    if (!remote || !sameDoc(merged, remote) || JSON.stringify(merged.del) !== JSON.stringify(remote.del)){
+    var changedLocal = !sameDoc(merged, local);
+    if (!remote || !sameDoc(merged, remote)){
       var up = await sb.from(TABLE).upsert({id: DOC_ID, value: merged}, {onConflict: 'id'});
       if (up.error) throw up.error;
     }
     if (changedLocal){
-      lib.cols = merged.cols; lib.colsT = merged.colsT; lib.rows = merged.rows; lib.del = merged.del;
-      try { localStorage.setItem(LIBKEY, JSON.stringify({cols: lib.cols, rows: lib.rows, del: lib.del, colsT: lib.colsT})); } catch(e){}
+      lib.rows = merged.rows; lib.del = merged.del;
+      try { localStorage.setItem(LIBKEY, JSON.stringify({rows: lib.rows, del: lib.del})); } catch(e){}
       var ae = document.activeElement; if (!(ae && ae.closest && ae.closest('#libTable'))) libRender();
     }
     syncState = 'ok';
