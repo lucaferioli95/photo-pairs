@@ -80,6 +80,8 @@ main{padding:8px 20px 80px}
 .vtext{text-align:center;padding:8px 12px 0;font-size:13px;color:#b8c3d0;background:#121c27}
 .hint{color:#8997a8;font-size:12px}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--accent);color:var(--accent-fg);padding:10px 16px;border-radius:10px;z-index:30;max-width:90vw}
+.cmprow{display:flex;gap:10px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--line);font-size:14px}
+.cmprow .cn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tabs{display:flex;gap:4px;padding:0 20px;border-bottom:1px solid var(--line)}
 .tab{background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px;font-weight:600;color:var(--muted)}
 .tab.on{color:var(--fg);border-bottom-color:var(--gold)}
@@ -136,7 +138,7 @@ td.rm button:hover{color:var(--danger)}
   <h1>Photo Pairs <span class="ver" id="ver"></span></h1>
   <button type="button" class="linkbtn" id="installBtn">Install app</button>
 </header>
-<nav class="tabs" id="tabs"><button type="button" class="tab on" data-t="clean">Cleanup</button><button type="button" class="tab" data-t="lib">Library</button></nav>
+<nav class="tabs" id="tabs"><button type="button" class="tab on" data-t="clean">Cleanup</button><button type="button" class="tab" data-t="lib">Library</button><button type="button" class="tab" data-t="cmp">Compare</button></nav>
 <main>
   <div id="paneClean">
   <div id="unsupported" class="warn" hidden><b>This browser cannot edit folders.</b> Open Photo Pairs in Chrome, Edge, Brave or Opera on a computer. (Safari, Firefox and phones do not allow it.)</div>
@@ -176,6 +178,32 @@ td.rm button:hover{color:var(--danger)}
     <div class="tblwrap"><table class="lib2" id="libTable"></table></div>
     <p class="hint" style="color:var(--muted);font-size:12px;margin-top:10px">Tap an HDD box to cycle: empty → ✓ (copy is on that disk) → red ✕ (not on that disk) → empty. Everything is saved on this device; sign in to keep it in sync across your devices.</p>
   </div>
+  <div id="paneCmp" hidden>
+    <div id="cmpUns" class="warn" hidden><b>This browser cannot edit folders.</b> Open Photo Pairs in Chrome, Edge, Brave or Opera on a computer.</div>
+    <div id="cmpMain">
+      <p class="info" style="margin-top:14px">Pick two folders. Photo Pairs lists the files that are in one but not in the other, and can copy or move just those into a new folder.</p>
+      <div class="bar" style="position:static;border:0">
+        <button class="btn" id="cmpPickA" type="button">Folder A…</button><b id="cmpNameA" class="info"></b>
+        <button class="btn" id="cmpPickB" type="button">Folder B…</button><b id="cmpNameB" class="info"></b>
+      </div>
+      <div class="opts">
+        <label><input type="checkbox" id="cmpSub" checked> Include subfolders</label>
+        <label title="So IMG_001.JPG in one folder matches IMG_001.CR3 in the other"><input type="checkbox" id="cmpNoExt"> Ignore the file extension when matching</label>
+      </div>
+      <div class="info" id="cmpInfo"></div>
+      <div id="cmpRes" hidden>
+        <div class="bar" style="position:static"><div class="chips" id="cmpChips"></div></div>
+        <div class="bar" id="cmpAct" style="position:static;border:0">
+          <button class="btn" id="cmpAll" type="button">Select all</button><button class="btn" id="cmpNone" type="button">Select none</button>
+          <span class="spacer"></span>
+          <input class="inp" id="cmpDest" value="Extras" aria-label="New folder name" style="max-width:160px">
+          <button class="btn gold" id="cmpCopy" type="button">Copy</button>
+          <button class="btn danger" id="cmpMove" type="button">Move</button>
+        </div>
+        <div id="cmpList"></div>
+      </div>
+    </div>
+  </div>
 </main>
 <div class="viewer" id="viewer" hidden>
   <div class="vtext" id="vtext"></div>
@@ -197,7 +225,7 @@ td.rm button:hover{color:var(--danger)}
 <script src="install.js"></script>
 <script src="supabase.js"></script>
 <script>
-var APP_VERSION = '2.2.0';
+var APP_VERSION = '2.3.0';
 var JPG = ['jpg','jpeg','jpe'];
 var RAW = ['cr2','cr3','crw','nef','nrw','arw','srf','sr2','raf','orf','rw2','dng','pef','srw','3fr','erf','kdc','mrw','x3f','raw','iiq','rwl','dcr','mef','mos'];
 var SIDE = ['xmp','pp3','dop','pts'];
@@ -559,10 +587,113 @@ function syncSoon(){ if (!sb || !sess) return; syncState = 'busy'; syncPaint(); 
   }
   syncPaint();
 })();
+/* compare two folders */
+var cmp = { A:null, B:null, fa:[], fb:[], only:{A:[],B:[],both:[]}, view:'A', sel:{}, busy:false, shown:300 };
+var CMP_IGNORE = /^(thumbs\.db|\.ds_store|desktop\.ini)$/i;
+function cmpFmt(n){ if (n < 1024) return n + ' B'; if (n < 1048576) return (n/1024).toFixed(0) + ' KB'; if (n < 1073741824) return (n/1048576).toFixed(1) + ' MB'; return (n/1073741824).toFixed(2) + ' GB'; }
+function cmpKey(name){ var n = name.toLowerCase(); if ($('cmpNoExt').checked) n = n.replace(/\.[^.]+$/, ''); return n; }
+async function cmpWalk(dir, prefix, out, sub){
+  for await (var ent of dir.entries()) {
+    var name = ent[0], h = ent[1];
+    if (name.charAt(0) === '.' || CMP_IGNORE.test(name)) continue;
+    if (h.kind === 'file') out.push({ name:name, rel:prefix + name, handle:h, parent:dir });
+    else if (sub) await cmpWalk(h, prefix + name + '/', out, sub);
+  }
+}
+async function cmpPick(side){
+  if (cmp.busy) return;
+  var d; try { d = await window.showDirectoryPicker({ mode:'readwrite' }); } catch(e){ return; }
+  cmp[side] = d; $('cmpName' + side).textContent = d.name; cmpScan(side);
+}
+async function cmpScan(side){
+  cmp.busy = true; $('cmpInfo').textContent = 'Reading folder ' + side + '…';
+  var out = [];
+  try { await cmpWalk(cmp[side], '', out, $('cmpSub').checked); } catch(e){ toast('Could not read the folder'); }
+  cmp[side === 'A' ? 'fa' : 'fb'] = out; cmp.busy = false; cmpCompare();
+}
+function cmpCompare(){
+  cmp.sel = {}; cmp.shown = 300;
+  if (!cmp.A || !cmp.B) { $('cmpInfo').textContent = cmp.A || cmp.B ? 'Now pick the other folder.' : ''; $('cmpRes').hidden = true; return; }
+  var ka = {}, kb = {}, i;
+  cmp.fa.forEach(function(f){ ka[cmpKey(f.name)] = 1; });
+  cmp.fb.forEach(function(f){ kb[cmpKey(f.name)] = 1; });
+  cmp.only.A = cmp.fa.filter(function(f){ return !kb[cmpKey(f.name)]; });
+  cmp.only.B = cmp.fb.filter(function(f){ return !ka[cmpKey(f.name)]; });
+  cmp.only.both = cmp.fa.filter(function(f){ return kb[cmpKey(f.name)]; });
+  cmp.only.A.concat(cmp.only.B).forEach(function(f){ f.sel = true; });
+  $('cmpInfo').textContent = cmp.fa.length + ' files in A · ' + cmp.fb.length + ' files in B';
+  $('cmpRes').hidden = false; cmpRender();
+}
+function cmpRender(){
+  var v = cmp.view, list = cmp.only[v];
+  $('cmpChips').innerHTML =
+    '<button type="button" class="chip' + (v==='A'?' on':'') + '" data-v="A">Only in A<span>' + cmp.only.A.length + '</span></button>' +
+    '<button type="button" class="chip' + (v==='B'?' on':'') + '" data-v="B">Only in B<span>' + cmp.only.B.length + '</span></button>' +
+    '<button type="button" class="chip' + (v==='both'?' on':'') + '" data-v="both">In both<span>' + cmp.only.both.length + '</span></button>';
+  var extra = v !== 'both', n = 0;
+  list.forEach(function(f){ if (f.sel) n++; });
+  $('cmpAct').hidden = !extra;
+  $('cmpCopy').textContent = 'Copy ' + n + ' to new folder…'; $('cmpMove').textContent = 'Move ' + n + ' to new folder…';
+  $('cmpCopy').disabled = $('cmpMove').disabled = !n || cmp.busy;
+  var html = '';
+  list.slice(0, cmp.shown).forEach(function(f, i){
+    html += '<label class="cmprow">' + (extra ? '<input type="checkbox" data-i="' + i + '"' + (f.sel ? ' checked' : '') + '>' : '') + '<span class="cn">' + esc(f.rel) + '</span></label>';
+  });
+  if (list.length > cmp.shown) html += '<button type="button" class="btn" id="cmpMore" style="margin:8px">Show more (' + (list.length - cmp.shown) + ' left)</button>';
+  if (!list.length) html = '<p class="info">' + (v === 'both' ? 'No files in common.' : 'Nothing extra here — every file is also in the other folder.') + '</p>';
+  $('cmpList').innerHTML = html;
+}
+async function cmpRun(move){
+  if (cmp.busy) return;
+  var v = cmp.view, items = cmp.only[v].filter(function(f){ return f.sel; });
+  if (!items.length) return;
+  var srcName = (v === 'A' ? cmp.A : cmp.B).name;
+  if (move && !confirm('Move ' + items.length + ' files out of "' + srcName + '" into a new folder? They are copied first and only removed from "' + srcName + '" once the copy is checked.')) return;
+  var dest; try { dest = await window.showDirectoryPicker({ mode:'readwrite' }); } catch(e){ return; }
+  var fname = ($('cmpDest').value || 'Extras').replace(/[\\/:*?"<>|]/g, '_').trim() || 'Extras';
+  cmp.busy = true; cmpRender();
+  var out, done = 0, failed = 0, names = {};
+  try { out = await dest.getDirectoryHandle(fname, { create:true }); } catch(e){ toast('Could not create the folder'); cmp.busy = false; cmpRender(); return; }
+  for await (var ent of out.entries()) names[ent[0].toLowerCase()] = 1;
+  for (var i = 0; i < items.length; i++) {
+    var f = items[i]; $('cmpInfo').textContent = (move ? 'Moving ' : 'Copying ') + (i + 1) + ' of ' + items.length + '…';
+    try {
+      var file = await f.handle.getFile(), nm = f.name, k = 1;
+      while (names[nm.toLowerCase()]) { var dot = f.name.lastIndexOf('.'); nm = dot > 0 ? f.name.slice(0, dot) + '_' + (k++) + f.name.slice(dot) : f.name + '_' + (k++); }
+      names[nm.toLowerCase()] = 1;
+      var nh = await out.getFileHandle(nm, { create:true }), w = await nh.createWritable();
+      await file.stream().pipeTo(w);
+      var back = await nh.getFile();
+      if (back.size !== file.size) throw new Error('size');
+      if (move) await f.parent.removeEntry(f.name);
+      f.done = true; done++;
+    } catch(e){ failed++; }
+  }
+  if (move) { var gone = {}; items.forEach(function(f){ if (f.done) gone[f.rel] = 1; }); cmp.only[v] = cmp.only[v].filter(function(f){ return !gone[f.rel]; }); var src = v === 'A' ? 'fa' : 'fb'; cmp[src] = cmp[src].filter(function(f){ return !gone[f.rel]; }); }
+  else items.forEach(function(f){ if (f.done) f.sel = false; });
+  cmp.busy = false;
+  $('cmpInfo').textContent = cmp.fa.length + ' files in A · ' + cmp.fb.length + ' files in B';
+  toast((move ? 'Moved ' : 'Copied ') + done + ' to "' + fname + '"' + (failed ? ' · ' + failed + ' failed (left where they were)' : ''), 6000);
+  cmpRender();
+}
+(function(){
+  if (!(window.showDirectoryPicker && window.isSecureContext)) { $('cmpUns').hidden = false; $('cmpMain').hidden = true; return; }
+  $('cmpPickA').addEventListener('click', function(){ cmpPick('A'); });
+  $('cmpPickB').addEventListener('click', function(){ cmpPick('B'); });
+  $('cmpSub').addEventListener('change', function(){ if (cmp.A) cmpScan('A'); if (cmp.B) cmpScan('B'); });
+  $('cmpNoExt').addEventListener('change', cmpCompare);
+  $('cmpChips').addEventListener('click', function(e){ var b = e.target.closest('.chip'); if (b) { cmp.view = b.dataset.v; cmp.shown = 300; cmpRender(); } });
+  $('cmpList').addEventListener('change', function(e){ var i = e.target.dataset.i; if (i != null) { cmp.only[cmp.view][+i].sel = e.target.checked; cmpRender(); } });
+  $('cmpList').addEventListener('click', function(e){ if (e.target.id === 'cmpMore') { cmp.shown += 300; cmpRender(); } });
+  $('cmpAll').addEventListener('click', function(){ cmp.only[cmp.view].forEach(function(f){ f.sel = true; }); cmpRender(); });
+  $('cmpNone').addEventListener('click', function(){ cmp.only[cmp.view].forEach(function(f){ f.sel = false; }); cmpRender(); });
+  $('cmpCopy').addEventListener('click', function(){ cmpRun(false); });
+  $('cmpMove').addEventListener('click', function(){ cmpRun(true); });
+})();
 /* tabs */
 function showTab(t){
   document.querySelectorAll('.tab').forEach(function(b){ b.classList.toggle('on', b.dataset.t === t); });
-  $('paneClean').hidden = t !== 'clean'; $('paneLib').hidden = t !== 'lib';
+  $('paneClean').hidden = t !== 'clean'; $('paneLib').hidden = t !== 'lib'; $('paneCmp').hidden = t !== 'cmp';
   try { localStorage.setItem('pp-tab', t); } catch(e){}
   if (t === 'lib') libRender();
 }
