@@ -2,6 +2,9 @@
 
 All notable changes to Photo Pairs, newest first. The version number is also shown in the app header.
 
+## 2.4.0 - 2026-12-12
+- Library: new "+ Year" button. Type the year and how many rows you want and they are created at once, with an option to fill the months 01, 02, 03… The Library then switches to that year.
+
 ## 2.3.0 - 2026-12-12
 - New Compare tab: pick two folders (A and B) and see the files that are only in A, only in B, or in both. Tick the extras you want and copy or move just those into a new folder (you choose where, and its name). A move copies first, checks the copy, and only then removes the original. Optional: include subfolders, and ignore the file extension when matching (so a JPEG matches its RAW).
 

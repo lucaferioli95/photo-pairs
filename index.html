@@ -173,6 +173,7 @@ td.rm button:hover{color:var(--danger)}
       <span class="info" id="libInfo" style="margin:0"></span>
       <span class="spacer"></span>
       <span id="syncUi" style="font-size:13px;color:var(--muted);display:flex;gap:8px;align-items:center"></span>
+      <button class="btn" id="addYear" type="button">+ Year</button>
       <button class="btn primary" id="addRow" type="button">+ Add row</button>
     </div>
     <div class="tblwrap"><table class="lib2" id="libTable"></table></div>
@@ -219,13 +220,14 @@ td.rm button:hover{color:var(--danger)}
     <span class="hint">← → move · D = delete mark · B = best · D / B again to undo · F = full screen</span>
   </div>
 </div>
+<div class="gpdlg" id="yrDlg" hidden><div class="gpbox"><b>Add a year</b><label class="hint">Year<input class="inp" id="yrYear" inputmode="numeric" maxlength="4" autocomplete="off"></label><label class="hint">Number of rows<input class="inp" id="yrRows" inputmode="numeric" maxlength="3" value="12" autocomplete="off"></label><label class="hint" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="yrMonths" style="width:auto"> Fill the months 01, 02, 03… (up to 12 rows)</label><div class="gprow"><button class="btn primary" id="yrSave" type="button">Add</button><button class="btn" id="yrCancel" type="button">Cancel</button></div></div></div>
 <div class="gpdlg" id="gpDlg" hidden><div class="gpbox"><b id="gpTitle">GP link</b><input type="url" class="inp" id="gpUrl" placeholder="Paste the link to the Google Photos album" inputmode="url" autocapitalize="off" autocomplete="off"><div class="gprow"><button class="btn primary" id="gpSave" type="button">Save</button><button class="btn" id="gpOpen" type="button">Open</button><button class="btn danger" id="gpClear" type="button">Remove</button><button class="btn" id="gpCancel" type="button">Cancel</button></div></div></div>
 <div class="toast" id="toast" hidden></div>
 <p class="foot">Version <span id="ver2"></span> · <a href="https://github.com/lucaferioli95/photo-pairs/blob/main/CHANGELOG.md">Changelog</a> · <button type="button" class="linkbtn" id="refreshBtn">Refresh</button> · <span id="hostNote"></span></p>
 <script src="install.js"></script>
 <script src="supabase.js"></script>
 <script>
-var APP_VERSION = '2.3.0';
+var APP_VERSION = '2.4.0';
 var JPG = ['jpg','jpeg','jpe'];
 var RAW = ['cr2','cr3','crw','nef','nrw','arw','srf','sr2','raf','orf','rw2','dng','pef','srw','3fr','erf','kdc','mrw','x3f','raw','iiq','rwl','dcr','mef','mos'];
 var SIDE = ['xmp','pp3','dop','pts'];
@@ -494,6 +496,20 @@ $('addRow').onclick = function(){
   var r = {id: uid(), year: lib.year !== 'all' ? lib.year : String(new Date().getFullYear()), month: '', name: '', h1: '', h2: '', h3: '', gp: '', status: '', t: Date.now()};
   lib.rows.unshift(r); libSave(); libRender(r.id);
 };
+$('addYear').onclick = function(){
+  $('yrYear').value = String((lib.rows.reduce(function(m, r){ return Math.max(m, +r.year || 0); }, 0) || new Date().getFullYear() - 1) + 1);
+  $('yrDlg').hidden = false; $('yrYear').select();
+};
+$('yrCancel').onclick = function(){ $('yrDlg').hidden = true; };
+$('yrSave').onclick = function(){
+  var y = $('yrYear').value.trim(), n = parseInt($('yrRows').value, 10);
+  if (!/^\d{4}$/.test(y)) { toast('Enter a 4-digit year'); return; }
+  if (!(n >= 1 && n <= 200)) { toast('Rows: 1 to 200'); return; }
+  var months = $('yrMonths').checked;
+  for (var i = 0; i < n; i++) lib.rows.push({id: uid(), year: y, month: months && i < 12 ? String(i + 1) : '', name: '', h1: '', h2: '', h3: '', gp: '', status: '', t: Date.now()});
+  lib.year = y; libSave(); $('yrDlg').hidden = true; libRender(); toast(n + ' rows added to ' + y);
+};
+$('yrDlg').addEventListener('keydown', function(e){ if (e.key === 'Enter') $('yrSave').click(); else if (e.key === 'Escape') $('yrCancel').click(); });
 var gpRow = null, gpBtn = null;
 function openGp(r, btn){
   gpRow = r; gpBtn = btn; $('gpTitle').textContent = 'GP link' + (r.name ? ' · ' + r.name : '');
