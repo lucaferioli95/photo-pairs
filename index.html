@@ -221,6 +221,7 @@ td.rm button:hover{color:var(--danger)}
         <div class="chips"><button class="btn" id="colSwap" type="button">Swap photos</button><button class="btn" id="colRem" type="button">Remove</button></div>
         <hr style="border:0;border-top:1px solid var(--line);width:100%">
         <label class="info" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="colPng"> PNG (lossless, larger file)</label>
+        <label class="info colrow" style="grid-template-columns:auto 1fr">File size<select class="inp" id="colMax"><option value="">No limit (best quality)</option><option value="20">Under 20 MB</option><option value="10">Under 10 MB</option><option value="5">Under 5 MB</option></select></label>
         <div class="chips"><button class="btn primary" id="colSave" type="button" disabled>Save this</button><button class="btn primary" id="colSaveAll" type="button" disabled>Save all (0)</button></div>
         <div class="info" id="colInfo"></div>
       </aside>
@@ -275,7 +276,7 @@ td.rm button:hover{color:var(--danger)}
 <script src="install.js"></script>
 <script src="supabase.js"></script>
 <script>
-var APP_VERSION = '2.8.0';
+var APP_VERSION = '2.9.0';
 var JPG = ['jpg','jpeg','jpe'];
 var RAW = ['cr2','cr3','crw','nef','nrw','arw','srf','sr2','raf','orf','rw2','dng','pef','srw','3fr','erf','kdc','mrw','x3f','raw','iiq','rwl','dcr','mef','mos'];
 var SIDE = ['xmp','pp3','dop','pts'];
@@ -905,6 +906,8 @@ async function colLoad(k, file){
     else colGo(+b.dataset.i);
   });
   window.addEventListener('resize', function(){ if (!$('paneCol').hidden) colPaint(); });
+  try { $('colMax').value = localStorage.getItem('pp-colmax') || ''; } catch(e){}
+  $('colMax').onchange = function(){ try { localStorage.setItem('pp-colmax', this.value); } catch(e){} };
   $('colSave').onclick = function(){ colSaveRun(false); };
   $('colSaveAll').onclick = function(){ colSaveRun(true); };
 })();
@@ -913,26 +916,35 @@ function colJpegDpi(buf, dpi){     // write the print density into the JPEG head
   if (u[0] === 0xFF && u[1] === 0xD8 && u[2] === 0xFF && u[3] === 0xE0 && u[6] === 0x4A && u[7] === 0x46){ u[13] = 1; u[14] = dpi >> 8; u[15] = dpi & 255; u[16] = dpi >> 8; u[17] = dpi & 255; }
   return u;
 }
-async function colMake(g, png){     // -> {blob, ppi, need, w, h}
-  var d = colDims(g), rs = colRects(g), need = 300;
+async function colMake(g, png, maxMB){     // -> {blob, ppi, need, w, h, q}
+  var d = colDims(g), rs = colRects(g), need = 300, cap = maxMB ? maxMB * 1048576 : 0;
   [0, 1].forEach(function(k){ var c = g.cells[k], r = rs[k]; need = Math.max(need, Math.ceil(1 / (colCover(c, r.w, r.h) * c.z))); });  // so no source pixel is thrown away
-  var ppi = Math.min(need, Math.floor(Math.sqrt(120e6 / (d.w * d.h)))), blob = null, cv = document.createElement('canvas');
+  var ppi = Math.min(need, Math.floor(Math.sqrt(120e6 / (d.w * d.h)))), best = null, cv = document.createElement('canvas');
+  var qs = png ? [0] : [0.98, 0.94, 0.9, 0.86, 0.82];
   while (ppi >= 150){
     $('colInfo').textContent = 'Making ' + Math.round(d.w * ppi) + ' × ' + Math.round(d.h * ppi) + ' px…';
     await new Promise(function(r){ setTimeout(r, 30); });
     cv.width = Math.round(d.w * ppi); cv.height = Math.round(d.h * ppi);
-    var ctx = cv.getContext('2d');
+    var ctx = cv.getContext('2d'), blob = null, q = 0;
     if (ctx){
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); colDraw(ctx, g, 0, rs[0], ppi); colDraw(ctx, g, 1, rs[1], ppi);
-      blob = await new Promise(function(r){ cv.toBlob(r, png ? 'image/png' : 'image/jpeg', 0.98); });
-      if (blob) break;
+      for (var i = 0; i < qs.length; i++){
+        q = qs[i]; blob = await new Promise(function(r){ cv.toBlob(r, png ? 'image/png' : 'image/jpeg', q || undefined); });
+        if (!blob || !cap || blob.size <= cap) break;
+      }
     }
-    ppi = Math.floor(ppi * 0.75);
+    if (blob){
+      best = {blob: blob, ppi: ppi, q: q};
+      if (!cap || blob.size <= cap || ppi <= 300) break;          // fits (or already at print minimum)
+      ppi = Math.max(300, Math.floor(ppi * Math.sqrt(cap / blob.size) * 0.97));   // too big: fewer pixels, then try again
+      if (ppi === best.ppi) break;
+    } else ppi = Math.floor(ppi * 0.75);
   }
   cv.width = cv.height = 1;
-  if (!blob) return null;
-  if (!png){ var buf = await blob.arrayBuffer(); blob = new Blob([colJpegDpi(buf, Math.min(65535, ppi))], {type: 'image/jpeg'}); }
-  return {blob: blob, ppi: ppi, need: need, w: Math.round(d.w * ppi), h: Math.round(d.h * ppi)};
+  if (!best) return null;
+  var out = best.blob;
+  if (!png){ var buf = await out.arrayBuffer(); out = new Blob([colJpegDpi(buf, Math.min(65535, best.ppi))], {type: 'image/jpeg'}); }
+  return {blob: out, ppi: best.ppi, need: need, w: Math.round(d.w * best.ppi), h: Math.round(d.h * best.ppi), q: best.q, over: !!cap && out.size > cap};
 }
 /* tiny store-only zip (photos are already compressed) */
 var CRC_T = null;
@@ -968,10 +980,11 @@ async function colSaveRun(all){
       var g = list[i], wasLoaded = !!(g.cells[0].bmp && g.cells[1].bmp);
       $('colInfo').textContent = 'Collage ' + (i + 1) + ' of ' + list.length + '…';
       await colEnsure(g);
-      var m = await colMake(g, png);
+      var m = await colMake(g, png, +$('colMax').value || 0);
       if (!wasLoaded && g !== COL) colRelease(g);
       if (!m){ toast('This device could not make an image that large'); continue; }
-      if (m.ppi < m.need) reduced = true;
+      if (m.ppi < m.need || m.q && m.q < 0.98) reduced = true;
+      if (m.over) toast('Collage ' + (i + 1) + ' is still over the size limit' + (png ? ' (PNG cannot be compressed more; use JPEG)' : ''), 6000);
       out.push({name: 'collage_' + p2(COLS.indexOf(g) + 1) + '_' + (g.land ? '6x4' : '4x6') + '_' + stamp + ext, blob: m.blob, m: m});
     }
     if (!out.length){ $('colInfo').textContent = ''; }
@@ -980,7 +993,7 @@ async function colSaveRun(all){
       $('colInfo').textContent = 'Saved ' + out.length + ' collages to the folder "' + dir.name + '"' + (reduced ? ' — some reduced to fit this device' : '');
     } else if (out.length === 1){
       colDownload(out[0].blob, out[0].name);
-      $('colInfo').textContent = 'Saved ' + out[0].m.w + ' × ' + out[0].m.h + ' px (' + out[0].m.ppi + ' ppi), ' + (out[0].blob.size / 1048576).toFixed(1) + ' MB' + (out[0].m.ppi < out[0].m.need ? ' — reduced to fit this device' : '');
+      $('colInfo').textContent = 'Saved ' + out[0].m.w + ' × ' + out[0].m.h + ' px (' + out[0].m.ppi + ' ppi), ' + (out[0].blob.size / 1048576).toFixed(1) + ' MB' + (out[0].m.ppi < out[0].m.need || (out[0].m.q && out[0].m.q < 0.98) ? ' — slightly reduced' + ($('colMax').value ? ' to fit under ' + $('colMax').value + ' MB' : ' to fit this device') : '');
     } else {
       colDownload(await colZip(out), 'collages_' + stamp + '.zip');
       $('colInfo').textContent = 'Saved ' + out.length + ' collages in one zip file' + (reduced ? ' — some reduced to fit this device' : '');

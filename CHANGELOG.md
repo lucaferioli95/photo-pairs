@@ -2,6 +2,9 @@
 
 All notable changes to Photo Pairs, newest first. The version number is also shown in the app header.
 
+## 2.9.0 - 2026-12-13
+- Collage: new "File size" option (no limit, under 20, 10 or 5 MB). The app lowers the JPEG quality a little first and only then the number of pixels (never below 300 ppi) until the file fits.
+
 ## 2.8.0 - 2026-12-13
 - Collage: HEIC/HEIF photos (iPhone) now work, in the library and in the frames. Browsers that cannot open them (Chrome, Edge, Firefox) use a built-in reader, downloaded the first time you need it (needs an internet connection that once). Photos are decoded without re-compressing them, so quality is kept.
 
