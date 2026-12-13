@@ -2,6 +2,10 @@
 
 All notable changes to Photo Pairs, newest first. The version number is also shown in the app header.
 
+## 2.5.0 - 2026-12-13
+- New Collage tab: a 6×4 in print (or 4×6 portrait) with two photos, each in its own frame. Cropping is done by zooming and moving the photo inside its frame (drag, pinch or mouse wheel), plus an angle slider (-45° to 45°) and a 90° rotate. The photo always fills its frame, so there are no empty corners.
+- Quality: the collage is saved at the photos' full resolution (never lower than 300 ppi), as a maximum-quality JPEG with the print size written into it, or as a lossless PNG. Nothing is shrunk to the preview size.
+
 ## 2.4.0 - 2026-12-12
 - Library: new "+ Year" button. Type the year and how many rows you want and they are created at once, with an option to fill the months 01, 02, 03… The Library then switches to that year.
 

@@ -138,7 +138,7 @@ td.rm button:hover{color:var(--danger)}
   <h1>Photo Pairs <span class="ver" id="ver"></span></h1>
   <button type="button" class="linkbtn" id="installBtn">Install app</button>
 </header>
-<nav class="tabs" id="tabs"><button type="button" class="tab on" data-t="clean">Cleanup</button><button type="button" class="tab" data-t="lib">Library</button><button type="button" class="tab" data-t="cmp">Compare</button></nav>
+<nav class="tabs" id="tabs"><button type="button" class="tab on" data-t="clean">Cleanup</button><button type="button" class="tab" data-t="lib">Library</button><button type="button" class="tab" data-t="cmp">Compare</button><button type="button" class="tab" data-t="col">Collage</button></nav>
 <main>
   <div id="paneClean">
   <div id="unsupported" class="warn" hidden><b>This browser cannot edit folders.</b> Open Photo Pairs in Chrome, Edge, Brave or Opera on a computer. (Safari, Firefox and phones do not allow it.)</div>
@@ -178,6 +178,30 @@ td.rm button:hover{color:var(--danger)}
     </div>
     <div class="tblwrap"><table class="lib2" id="libTable"></table></div>
     <p class="hint" style="color:var(--muted);font-size:12px;margin-top:10px">Tap an HDD box to cycle: empty → ✓ (copy is on that disk) → red ✕ (not on that disk) → empty. Everything is saved on this device; sign in to keep it in sync across your devices.</p>
+  </div>
+  <div id="paneCol" hidden>
+    <div class="bar" style="position:static;border:0;margin-top:10px">
+      <div class="chips"><button type="button" class="chip on" id="colLand">6×4 landscape</button><button type="button" class="chip" id="colPort">4×6 portrait</button></div>
+      <label class="info" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="colGap" checked> White gap</label>
+      <span class="spacer"></span>
+      <button class="btn" id="colAdd" type="button">Add photos…</button>
+    </div>
+    <div class="info" id="colHint" style="margin:4px 0"></div>
+    <canvas id="colCv" style="width:100%;max-width:640px;display:block;margin:0 auto;border:1px solid var(--line);border-radius:6px;touch-action:none;background:#fff"></canvas>
+    <div style="max-width:640px;margin:10px auto;display:grid;gap:8px">
+      <b id="colSel" class="info"></b>
+      <label class="info" style="display:grid;grid-template-columns:70px 1fr;align-items:center">Zoom<input type="range" id="colZoom" min="1" max="5" step="0.01" value="1"></label>
+      <label class="info" style="display:grid;grid-template-columns:70px 1fr 44px;align-items:center">Angle<input type="range" id="colAng" min="-45" max="45" step="0.5" value="0"><span id="colAngV">0°</span></label>
+      <div class="bar" style="position:static;border:0;padding:0">
+        <button class="btn" id="colRot" type="button">Rotate 90°</button><button class="btn" id="colReset" type="button">Reset</button><button class="btn" id="colSwap" type="button">Swap photos</button><button class="btn" id="colRem" type="button">Remove</button>
+      </div>
+      <div class="bar" style="position:static;border:0;padding:0">
+        <label class="info" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="colPng"> PNG (lossless, larger file)</label>
+        <span class="spacer"></span><button class="btn primary" id="colSave" type="button" disabled>Save collage</button>
+      </div>
+      <div class="info" id="colInfo"></div>
+    </div>
+    <input type="file" id="colFile" accept="image/*" multiple hidden>
   </div>
   <div id="paneCmp" hidden>
     <div id="cmpUns" class="warn" hidden><b>This browser cannot edit folders.</b> Open Photo Pairs in Chrome, Edge, Brave or Opera on a computer.</div>
@@ -227,7 +251,7 @@ td.rm button:hover{color:var(--danger)}
 <script src="install.js"></script>
 <script src="supabase.js"></script>
 <script>
-var APP_VERSION = '2.4.0';
+var APP_VERSION = '2.5.0';
 var JPG = ['jpg','jpeg','jpe'];
 var RAW = ['cr2','cr3','crw','nef','nrw','arw','srf','sr2','raf','orf','rw2','dng','pef','srw','3fr','erf','kdc','mrw','x3f','raw','iiq','rwl','dcr','mef','mos'];
 var SIDE = ['xmp','pp3','dop','pts'];
@@ -706,10 +730,145 @@ async function cmpRun(move){
   $('cmpCopy').addEventListener('click', function(){ cmpRun(false); });
   $('cmpMove').addEventListener('click', function(){ cmpRun(true); });
 })();
+/* ---------- Collage tab: 6x4 in, two photos, exported at full source quality ---------- */
+var COL = { land: true, gap: true, cells: [{}, {}], sel: 0, pickFor: 0 };
+var COL_GAP_IN = 0.08;     // white gap between the photos, in inches
+function colDims(){ return COL.land ? {w: 6, h: 4} : {w: 4, h: 6}; }
+function colRects(){      // in inches
+  var d = colDims(), g = COL.gap ? COL_GAP_IN : 0;
+  if (COL.land){ var w = (d.w - g) / 2; return [{x: 0, y: 0, w: w, h: d.h}, {x: w + g, y: 0, w: w, h: d.h}]; }
+  var h = (d.h - g) / 2; return [{x: 0, y: 0, w: d.w, h: h}, {x: 0, y: h + g, w: d.w, h: h}];
+}
+function colCover(c, cw, ch){   // smallest scale (output px per source px) that fully covers a cw x ch cell at the cell's angle
+  var a = c.ang * Math.PI / 180, co = Math.abs(Math.cos(a)), si = Math.abs(Math.sin(a));
+  return Math.max((cw * co + ch * si) / c.bmp.width, (cw * si + ch * co) / c.bmp.height);
+}
+function colClamp(c, cw, ch){
+  var s = colCover(c, cw, ch) * c.z, a = c.ang * Math.PI / 180, co = Math.abs(Math.cos(a)), si = Math.abs(Math.sin(a));
+  var hx = (cw * co + ch * si) / s / 2, hy = (cw * si + ch * co) / s / 2;
+  c.cx = Math.min(c.bmp.width - hx, Math.max(hx, c.cx)); c.cy = Math.min(c.bmp.height - hy, Math.max(hy, c.cy));
+}
+function colDraw(ctx, k, r, ppi){      // r in inches, ppi = output pixels per inch
+  var c = COL.cells[k], x = r.x * ppi, y = r.y * ppi, w = r.w * ppi, h = r.h * ppi;
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  if (!c.bmp){ ctx.fillStyle = '#e9e5db'; ctx.fillRect(x, y, w, h); ctx.restore(); return; }
+  colClamp(c, r.w, r.h);
+  var s = colCover(c, w, h) * c.z;
+  ctx.translate(x + w / 2, y + h / 2); ctx.rotate(c.ang * Math.PI / 180); ctx.scale(s, s); ctx.translate(-c.cx, -c.cy);
+  ctx.imageSmoothingQuality = 'high'; ctx.drawImage(c.bmp, 0, 0); ctx.restore();
+}
+function colPaint(){
+  var cv = $('colCv'), d = colDims(), ppi = Math.min(150, Math.floor(Math.min($('paneCol').clientWidth - 24, 640) / d.w));
+  cv.width = Math.round(d.w * ppi); cv.height = Math.round(d.h * ppi);
+  var ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+  var rs = colRects(); colDraw(ctx, 0, rs[0], ppi); colDraw(ctx, 1, rs[1], ppi);
+  var r = rs[COL.sel]; ctx.strokeStyle = '#f2b84b'; ctx.lineWidth = 3; ctx.strokeRect(r.x * ppi + 1.5, r.y * ppi + 1.5, r.w * ppi - 3, r.h * ppi - 3);
+  COL.ppi = ppi;
+  var c = COL.cells[COL.sel], has = !!c.bmp;
+  $('colZoom').disabled = $('colAng').disabled = $('colRot').disabled = $('colReset').disabled = $('colRem').disabled = !has;
+  if (has){ $('colZoom').value = c.z; $('colAng').value = c.ang; $('colAngV').textContent = Math.round(c.ang) + '°'; }
+  $('colSave').disabled = !(COL.cells[0].bmp && COL.cells[1].bmp);
+  $('colHint').textContent = !COL.cells[0].bmp && !COL.cells[1].bmp ? 'Tap a frame to add a photo.' : has ? 'Drag to move, pinch or use the sliders to zoom and turn.' : 'Tap the empty frame to add a photo.';
+  $('colSel').textContent = 'Frame ' + (COL.sel + 1) + (COL.land ? (COL.sel ? ' (right)' : ' (left)') : (COL.sel ? ' (bottom)' : ' (top)'));
+}
+function colCellAt(ev){
+  var cv = $('colCv'), b = cv.getBoundingClientRect(), px = (ev.clientX - b.left) / b.width * cv.width / COL.ppi, py = (ev.clientY - b.top) / b.height * cv.height / COL.ppi, rs = colRects();
+  for (var i = 0; i < 2; i++){ var r = rs[i]; if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) return i; }
+  return COL.sel;
+}
+async function colLoad(k, file){
+  try { var bmp = await createImageBitmap(file, {imageOrientation: 'from-image'}); }
+  catch(e){ toast('Could not open ' + file.name); return false; }
+  var old = COL.cells[k].bmp; if (old && old.close) try { old.close(); } catch(e){}
+  COL.cells[k] = {bmp: bmp, cx: bmp.width / 2, cy: bmp.height / 2, z: 1, ang: 0, name: file.name};
+  return true;
+}
+(function(){
+  var cv = $('colCv'), ptr = {}, last = null, pinch = null;
+  cv.addEventListener('pointerdown', function(e){
+    cv.setPointerCapture(e.pointerId); ptr[e.pointerId] = {x: e.clientX, y: e.clientY};
+    var ids = Object.keys(ptr);
+    if (ids.length === 1){ var k = colCellAt(e); last = {k: k, moved: false, x: e.clientX, y: e.clientY, was: COL.sel}; COL.sel = k; colPaint(); }
+    else if (ids.length === 2){ var a = ptr[ids[0]], b = ptr[ids[1]], c = COL.cells[COL.sel]; pinch = {d: Math.hypot(a.x - b.x, a.y - b.y), z: c.z || 1}; if (last) last.moved = true; }
+  });
+  cv.addEventListener('pointermove', function(e){
+    if (!ptr[e.pointerId]) return;
+    var prev = ptr[e.pointerId]; ptr[e.pointerId] = {x: e.clientX, y: e.clientY};
+    var c = COL.cells[COL.sel]; if (!c.bmp) return;
+    var ids = Object.keys(ptr), rs = colRects(), r = rs[COL.sel];
+    if (ids.length === 2 && pinch){
+      var a = ptr[ids[0]], b = ptr[ids[1]]; c.z = Math.min(5, Math.max(1, pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d)); colPaint(); return;
+    }
+    if (ids.length === 1){
+      var dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+      if (last && Math.hypot(e.clientX - last.x, e.clientY - last.y) > 4) last.moved = true;
+      var s = colCover(c, r.w * COL.ppi, r.h * COL.ppi) * c.z * (cv.getBoundingClientRect().width / cv.width), a2 = -c.ang * Math.PI / 180;
+      var ux = dx / s, uy = dy / s;      // screen move -> source move (opposite direction, rotated back by the angle)
+      c.cx -= ux * Math.cos(a2) - uy * Math.sin(a2); c.cy -= ux * Math.sin(a2) + uy * Math.cos(a2); colPaint();
+    }
+  });
+  function up(e){
+    delete ptr[e.pointerId]; if (Object.keys(ptr).length < 2) pinch = null;
+    if (!Object.keys(ptr).length && last && !last.moved && !COL.cells[last.k].bmp){ COL.pickFor = last.k; $('colFile').click(); }
+    if (!Object.keys(ptr).length) last = null;
+  }
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('wheel', function(e){ var c = COL.cells[COL.sel]; if (!c.bmp) return; e.preventDefault(); c.z = Math.min(5, Math.max(1, c.z * (e.deltaY < 0 ? 1.08 : 1 / 1.08))); colPaint(); }, {passive: false});
+  $('colFile').onchange = async function(){
+    var files = Array.prototype.slice.call(this.files || []); this.value = '';
+    var k = COL.pickFor;
+    for (var i = 0; i < files.length && i < 2; i++){ if (await colLoad((k + i) % 2, files[i])) COL.sel = (k + i) % 2; }
+    colPaint();
+  };
+  $('colAdd').onclick = function(){ COL.pickFor = COL.cells[0].bmp && !COL.cells[1].bmp ? 1 : COL.cells[COL.sel].bmp ? COL.sel : COL.sel; $('colFile').click(); };
+  $('colZoom').oninput = function(){ COL.cells[COL.sel].z = +this.value; colPaint(); };
+  $('colAng').oninput = function(){ COL.cells[COL.sel].ang = +this.value; colPaint(); };
+  $('colRot').onclick = function(){ var c = COL.cells[COL.sel]; c.ang = ((Math.round(c.ang) + 90 + 180) % 360) - 180; colPaint(); };
+  $('colReset').onclick = function(){ var c = COL.cells[COL.sel]; c.z = 1; c.ang = 0; c.cx = c.bmp.width / 2; c.cy = c.bmp.height / 2; colPaint(); };
+  $('colRem').onclick = function(){ var c = COL.cells[COL.sel]; if (c.bmp && c.bmp.close) try { c.bmp.close(); } catch(e){} COL.cells[COL.sel] = {}; colPaint(); };
+  $('colSwap').onclick = function(){ COL.cells.reverse(); colPaint(); };
+  $('colLand').onclick = function(){ COL.land = true; colMode(); };
+  $('colPort').onclick = function(){ COL.land = false; colMode(); };
+  $('colGap').onchange = function(){ COL.gap = this.checked; colPaint(); };
+  function colMode(){ $('colLand').classList.toggle('on', COL.land); $('colPort').classList.toggle('on', !COL.land); colPaint(); }
+  window.addEventListener('resize', function(){ if (!$('paneCol').hidden) colPaint(); });
+  $('colSave').onclick = colSave;
+})();
+function colJpegDpi(buf, dpi){     // write the print density (dpi) into the JPEG header so it prints at 6x4 in
+  var u = new Uint8Array(buf);
+  if (u[0] === 0xFF && u[1] === 0xD8 && u[2] === 0xFF && u[3] === 0xE0 && u[6] === 0x4A && u[7] === 0x46){ u[13] = 1; u[14] = dpi >> 8; u[15] = dpi & 255; u[16] = dpi >> 8; u[17] = dpi & 255; }
+  return u;
+}
+async function colSave(){
+  var d = colDims(), rs = colRects(), need = 300;
+  [0, 1].forEach(function(k){ var c = COL.cells[k], r = rs[k]; need = Math.max(need, Math.ceil(1 / (colCover(c, r.w, r.h) * c.z))); });  // so no source pixel is thrown away
+  var ppi = Math.min(need, Math.floor(Math.sqrt(120e6 / (d.w * d.h)))), png = $('colPng').checked, blob = null, cv = document.createElement('canvas');
+  $('colSave').disabled = true;
+  while (ppi >= 150){
+    $('colInfo').textContent = 'Saving at ' + Math.round(d.w * ppi) + ' × ' + Math.round(d.h * ppi) + ' px…';
+    await new Promise(function(r){ setTimeout(r, 30); });
+    cv.width = Math.round(d.w * ppi); cv.height = Math.round(d.h * ppi);
+    var ctx = cv.getContext('2d');
+    if (ctx){
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); colDraw(ctx, 0, rs[0], ppi); colDraw(ctx, 1, rs[1], ppi);
+      blob = await new Promise(function(r){ cv.toBlob(r, png ? 'image/png' : 'image/jpeg', 0.98); });
+      if (blob) break;
+    }
+    ppi = Math.floor(ppi * 0.75);
+  }
+  $('colSave').disabled = false;
+  if (!blob){ $('colInfo').textContent = ''; toast('This device could not make an image that large'); return; }
+  if (!png){ var buf = await blob.arrayBuffer(); blob = new Blob([colJpegDpi(buf, Math.min(65535, ppi))], {type: 'image/jpeg'}); }
+  var a = document.createElement('a'), t = new Date(), p2 = function(n){ return String(n).padStart(2, '0'); };
+  a.href = URL.createObjectURL(blob); a.download = 'collage_' + (COL.land ? '6x4' : '4x6') + '_' + t.getFullYear() + p2(t.getMonth() + 1) + p2(t.getDate()) + '-' + p2(t.getHours()) + p2(t.getMinutes()) + (png ? '.png' : '.jpg');
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); }, 20000);
+  $('colInfo').textContent = 'Saved ' + Math.round(d.w * ppi) + ' × ' + Math.round(d.h * ppi) + ' px (' + ppi + ' ppi), ' + (blob.size / 1048576).toFixed(1) + ' MB' + (ppi < need ? ' — reduced to fit this device' : '');
+}
+
 /* tabs */
 function showTab(t){
   document.querySelectorAll('.tab').forEach(function(b){ b.classList.toggle('on', b.dataset.t === t); });
-  $('paneClean').hidden = t !== 'clean'; $('paneLib').hidden = t !== 'lib'; $('paneCmp').hidden = t !== 'cmp';
+  $('paneClean').hidden = t !== 'clean'; $('paneLib').hidden = t !== 'lib'; $('paneCmp').hidden = t !== 'cmp'; $('paneCol').hidden = t !== 'col'; if (t === 'col') colPaint();
   try { localStorage.setItem('pp-tab', t); } catch(e){}
   if (t === 'lib') libRender();
 }
