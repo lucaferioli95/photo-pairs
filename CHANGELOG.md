@@ -2,6 +2,11 @@
 
 All notable changes to Photo Pairs, newest first. The version number is also shown in the app header.
 
+## 2.7.0 - 2026-12-13
+- Collage: a small photo library on the left. Add whole folders (subfolders become their own groups) and/or loose photos from as many places as you like. The library is kept in order: folders first, in the order you added them, and inside each folder by file name (1, 2, 10 sort naturally). Tap a photo to put it in the selected frame, or drag it onto a frame; photos already used are dimmed.
+- "Fill collages" puts every unused photo into collages two at a time, in library order, adding new collages as needed.
+- The library lasts while the app is open; after a reload, add the folders again.
+
 ## 2.6.0 - 2026-12-13
 - Collage: the controls (zoom, angle, rotate, swap, format, save) now sit in a panel beside the collage, and on a computer the whole collage and its controls fit on screen without scrolling, in both landscape and portrait.
 - Several collages: "+ New" adds another 6×4 collage; switch between them with the numbered buttons (✓ = both photos in). "Save all" saves every finished collage at once, into a folder you choose, or as one zip file where the browser can't write to folders. "Save this" saves only the current one.
