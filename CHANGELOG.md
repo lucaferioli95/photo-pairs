@@ -2,6 +2,9 @@
 
 All notable changes to Photo Pairs, newest first. The version number is also shown in the app header.
 
+## 2.8.0 - 2026-12-13
+- Collage: HEIC/HEIF photos (iPhone) now work, in the library and in the frames. Browsers that cannot open them (Chrome, Edge, Firefox) use a built-in reader, downloaded the first time you need it (needs an internet connection that once). Photos are decoded without re-compressing them, so quality is kept.
+
 ## 2.7.1 - 2026-12-13
 - Collage library: each photo now has a coloured border showing its orientation: blue for horizontal, orange for vertical (square photos have no colour), with a small legend.
 

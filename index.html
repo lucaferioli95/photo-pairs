@@ -201,7 +201,7 @@ td.rm button:hover{color:var(--danger)}
         <div class="info" id="clibCount"></div>
         <div class="clibleg"><span><i style="background:#2f7de1"></i>Horizontal</span><span><i style="background:#e8892b"></i>Vertical</span></div>
         <div id="clibList"></div>
-        <input type="file" id="clibFile" accept="image/*" multiple hidden>
+        <input type="file" id="clibFile" accept="image/*,.heic,.heif" multiple hidden>
         <input type="file" id="clibDir" webkitdirectory multiple hidden>
       </aside>
       <div id="colLeft">
@@ -225,7 +225,7 @@ td.rm button:hover{color:var(--danger)}
         <div class="info" id="colInfo"></div>
       </aside>
     </div>
-    <input type="file" id="colFile" accept="image/*" multiple hidden>
+    <input type="file" id="colFile" accept="image/*,.heic,.heif" multiple hidden>
   </div>
   <div id="paneCmp" hidden>
     <div id="cmpUns" class="warn" hidden><b>This browser cannot edit folders.</b> Open Photo Pairs in Chrome, Edge, Brave or Opera on a computer.</div>
@@ -275,7 +275,7 @@ td.rm button:hover{color:var(--danger)}
 <script src="install.js"></script>
 <script src="supabase.js"></script>
 <script>
-var APP_VERSION = '2.7.1';
+var APP_VERSION = '2.8.0';
 var JPG = ['jpg','jpeg','jpe'];
 var RAW = ['cr2','cr3','crw','nef','nrw','arw','srf','sr2','raf','orf','rw2','dng','pef','srw','3fr','erf','kdc','mrw','x3f','raw','iiq','rwl','dcr','mef','mos'];
 var SIDE = ['xmp','pp3','dop','pts'];
@@ -754,6 +754,31 @@ async function cmpRun(move){
   $('cmpCopy').addEventListener('click', function(){ cmpRun(false); });
   $('cmpMove').addEventListener('click', function(){ cmpRun(true); });
 })();
+/* photo decoding: HEIC/HEIF (iPhone) is decoded with libheif when the browser cannot open it itself */
+var HEIC_RE = /\.(heic|heif)$/i, HEIC_URL = 'https://cdn.jsdelivr.net/npm/libheif-js@1.18.2/libheif-wasm/libheif-bundle.js', heicLib = null;
+function isHeic(f){ return HEIC_RE.test(f.name || '') || /^image\/hei[cf]/i.test(f.type || ''); }
+function heicLoad(){
+  if (window.libheif) return Promise.resolve(window.libheif);
+  return heicLib || (heicLib = new Promise(function(res, rej){ var sc = document.createElement('script'); sc.src = HEIC_URL; sc.onload = function(){ window.libheif ? res(window.libheif) : rej(new Error('libheif')); }; sc.onerror = function(){ heicLib = null; rej(new Error('Could not download the HEIC reader (are you online?)')); }; document.head.appendChild(sc); }));
+}
+async function heicBitmap(file){
+  var lib = await heicLoad(); if (typeof lib === 'function') lib = window.libheif = lib();
+  var dec = new lib.HeifDecoder(), imgs = dec.decode(new Uint8Array(await file.arrayBuffer()));
+  if (!imgs || !imgs.length) throw new Error('empty HEIC');
+  var im = imgs[0], w = im.get_width(), h = im.get_height(), id = new ImageData(w, h);
+  await new Promise(function(r, j){ im.display(id, function(d){ d ? r() : j(new Error('HEIC decode failed')); }); });
+  return createImageBitmap(id);
+}
+async function photoBitmap(file, opt){
+  opt = opt || {};
+  if (isHeic(file)){
+    try { return await createImageBitmap(file, Object.assign({imageOrientation: 'from-image'}, opt)); } catch(e){}   // Safari opens HEIC itself
+    var full = await heicBitmap(file);
+    if (opt.resizeWidth){ var sm = await createImageBitmap(full, {resizeWidth: opt.resizeWidth, resizeQuality: opt.resizeQuality || 'medium'}); full.close(); return sm; }
+    return full;
+  }
+  return createImageBitmap(file, Object.assign({imageOrientation: 'from-image'}, opt));
+}
 /* ---------- Collage tab: 6x4 in, two photos per collage, several collages, exported at full source quality ---------- */
 var COL_GAP_IN = 0.08;     // white gap between the photos, in inches
 function colNew(from){ return {land: from ? from.land : true, gap: from ? from.gap : false, cells: [{}, {}], sel: 0}; }
@@ -783,7 +808,7 @@ function colDraw(ctx, g, k, r, ppi){      // r in inches, ppi = output pixels pe
   ctx.imageSmoothingQuality = 'high'; ctx.drawImage(c.bmp, 0, 0); ctx.restore();
 }
 async function colEnsure(g){
-  for (var k = 0; k < 2; k++){ var c = g.cells[k]; if (c.file && !c.bmp){ try { c.bmp = await createImageBitmap(c.file, {imageOrientation: 'from-image'}); if (c.cx == null){ c.cx = c.bmp.width / 2; c.cy = c.bmp.height / 2; } c.z = c.z || 1; c.ang = c.ang || 0; } catch(e){ g.cells[k] = {}; toast('Could not reopen a photo'); } } }
+  for (var k = 0; k < 2; k++){ var c = g.cells[k]; if (c.file && !c.bmp){ try { c.bmp = await photoBitmap(c.file); if (c.cx == null){ c.cx = c.bmp.width / 2; c.cy = c.bmp.height / 2; } c.z = c.z || 1; c.ang = c.ang || 0; } catch(e){ g.cells[k] = {}; toast('Could not reopen a photo'); } } }
 }
 function colRelease(g){ g.cells.forEach(function(c){ if (c.bmp){ try { c.bmp.close(); } catch(e){} c.bmp = null; } }); }
 function colDone(g){ return !!(g.cells[0].file && g.cells[1].file); }
@@ -822,7 +847,7 @@ function colCellAt(ev){
   return COL.sel;
 }
 async function colLoad(k, file){
-  var bmp; try { bmp = await createImageBitmap(file, {imageOrientation: 'from-image'}); } catch(e){ toast('Could not open ' + file.name); return false; }
+  var bmp; try { bmp = await photoBitmap(file); } catch(e){ toast(isHeic(file) ? (e.message || 'Could not open the HEIC photo') : 'Could not open ' + file.name); return false; }
   var old = COL.cells[k].bmp; if (old) try { old.close(); } catch(e){}
   COL.cells[k] = {file: file, bmp: bmp, cx: bmp.width / 2, cy: bmp.height / 2, z: 1, ang: 0};
   return true;
@@ -966,10 +991,10 @@ async function colSaveRun(all){
 
 /* ---------- Collage photo library: photos from several folders, ordered by folder (in the order added) then name ---------- */
 var CLIB = {folders: [], n: 0};      // folders: [{name, items: [{id, name, file}]}]
-var CLIB_EXT = /\.(jpe?g|png|webp|gif|bmp|avif)$/i, clibSig = '', clibQ = [], clibBusy = false;
+var CLIB_EXT = /\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i, clibSig = '', clibQ = [], clibBusy = false;
 function clibNat(a, b){ return a.name.localeCompare(b.name, undefined, {numeric: true, sensitivity: 'base'}); }
 function clibAddGroup(name, files){
-  files = files.filter(function(f){ return CLIB_EXT.test(f.name) || /^image\/(jpeg|png|webp|gif|bmp|avif)$/.test(f.type); });
+  files = files.filter(function(f){ return CLIB_EXT.test(f.name) || /^image\/(jpeg|png|webp|gif|bmp|avif|heic|heif)$/.test(f.type); });
   if (!files.length) return 0;
   var g = CLIB.folders.filter(function(x){ return x.name === name; })[0];
   if (!g){ g = {name: name, items: []}; CLIB.folders.push(g); }
@@ -1005,7 +1030,7 @@ async function clibThumbs(){
     for (var gi = 0; gi < CLIB.folders.length; gi++) for (var i = 0; i < CLIB.folders[gi].items.length; i++){
       var it = CLIB.folders[gi].items[i]; if (it.thumb) continue;
       try {
-        var bm = await createImageBitmap(it.file, {imageOrientation: 'from-image', resizeWidth: 160, resizeQuality: 'medium'});
+        var bm = await photoBitmap(it.file, {resizeWidth: 160, resizeQuality: 'medium'});
         it.o = bm.width > bm.height * 1.02 ? 'h' : bm.height > bm.width * 1.02 ? 'v' : 's';
         var c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; c.getContext('2d').drawImage(bm, 0, 0); try { bm.close(); } catch(e){}
         it.thumb = await new Promise(function(r){ c.toBlob(function(b){ r(b ? URL.createObjectURL(b) : ''); }, 'image/jpeg', 0.7); });
@@ -1067,7 +1092,7 @@ async function clibAuto(){
     e.preventDefault();
     var it = clibFind(e.dataTransfer.getData('text/plain')), k = colCellAt(e);
     if (it){ clibPlace(it, k); return; }
-    var f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f && /^image\//.test(f.type)) clibPlace({file: f}, k);
+    var f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f && (/^image\//.test(f.type) || isHeic(f))) clibPlace({file: f}, k);
   });
 })();
 
