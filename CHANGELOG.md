@@ -2,6 +2,9 @@
 
 All notable changes to Photo Pairs, newest first. The version number is also shown in the app header.
 
+## 2.7.1 - 2026-12-13
+- Collage library: each photo now has a coloured border showing its orientation: blue for horizontal, orange for vertical (square photos have no colour), with a small legend.
+
 ## 2.7.0 - 2026-12-13
 - Collage: a small photo library on the left. Add whole folders (subfolders become their own groups) and/or loose photos from as many places as you like. The library is kept in order: folders first, in the order you added them, and inside each folder by file name (1, 2, 10 sort naturally). Tap a photo to put it in the selected frame, or drag it onto a frame; photos already used are dimmed.
 - "Fill collages" puts every unused photo into collages two at a time, in library order, adding new collages as needed.

@@ -89,6 +89,8 @@ main{padding:8px 20px 80px}
 .clibt img{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:var(--line)}
 .clibt span{display:block;padding:2px 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .clibt.used{opacity:.4}
+.clibt.oh{border:3px solid #2f7de1}.clibt.ov{border:3px solid #e8892b}
+.clibleg{display:flex;gap:12px;font-size:11px;color:var(--muted)}.clibleg i{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px;margin-right:4px}
 #colLib{display:grid;gap:8px;align-content:start}#clibList{overflow:auto}
 .colwrap{display:grid;grid-template-columns:200px minmax(0,1fr) 290px;gap:18px;align-items:start;margin-top:10px}
 .colside{display:grid;gap:9px;align-content:start}
@@ -197,6 +199,7 @@ td.rm button:hover{color:var(--danger)}
         <div class="chips"><button class="btn" id="clibFolder" type="button">Add folder…</button><button class="btn" id="clibFiles" type="button">Add photos…</button></div>
         <div class="chips"><button class="btn" id="clibAuto" type="button" title="Put the unused photos into collages, two at a time, in library order" disabled>Fill collages</button><button class="btn" id="clibClear" type="button" hidden>Clear</button></div>
         <div class="info" id="clibCount"></div>
+        <div class="clibleg"><span><i style="background:#2f7de1"></i>Horizontal</span><span><i style="background:#e8892b"></i>Vertical</span></div>
         <div id="clibList"></div>
         <input type="file" id="clibFile" accept="image/*" multiple hidden>
         <input type="file" id="clibDir" webkitdirectory multiple hidden>
@@ -272,7 +275,7 @@ td.rm button:hover{color:var(--danger)}
 <script src="install.js"></script>
 <script src="supabase.js"></script>
 <script>
-var APP_VERSION = '2.7.0';
+var APP_VERSION = '2.7.1';
 var JPG = ['jpg','jpeg','jpe'];
 var RAW = ['cr2','cr3','crw','nef','nrw','arw','srf','sr2','raf','orf','rw2','dng','pef','srw','3fr','erf','kdc','mrw','x3f','raw','iiq','rwl','dcr','mef','mos'];
 var SIDE = ['xmp','pp3','dop','pts'];
@@ -1003,10 +1006,11 @@ async function clibThumbs(){
       var it = CLIB.folders[gi].items[i]; if (it.thumb) continue;
       try {
         var bm = await createImageBitmap(it.file, {imageOrientation: 'from-image', resizeWidth: 160, resizeQuality: 'medium'});
+        it.o = bm.width > bm.height * 1.02 ? 'h' : bm.height > bm.width * 1.02 ? 'v' : 's';
         var c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; c.getContext('2d').drawImage(bm, 0, 0); try { bm.close(); } catch(e){}
         it.thumb = await new Promise(function(r){ c.toBlob(function(b){ r(b ? URL.createObjectURL(b) : ''); }, 'image/jpeg', 0.7); });
       } catch(e){ it.thumb = 'x'; }
-      var el = document.querySelector('#colLib [data-id="' + it.id + '"] img'); if (el && it.thumb !== 'x') el.src = it.thumb;
+      var tb = document.querySelector('#colLib [data-id="' + it.id + '"]'), el = tb && tb.querySelector('img'); if (el && it.thumb !== 'x') el.src = it.thumb; if (tb && it.o) tb.classList.add('o' + it.o);
     }
   } finally { clibBusy = false; }
 }
@@ -1015,7 +1019,7 @@ function clibRender(){
   var box = $('clibList'), used = clibUsed();
   box.innerHTML = CLIB.folders.length ? CLIB.folders.map(function(g, gi){
     return '<div class="clibf"><div class="clibh"><span title="' + esc(g.name) + '">' + esc(g.name) + ' <small>' + g.items.length + '</small></span><button type="button" class="rm" data-rm="' + gi + '" title="Remove this folder from the library">✕</button></div><div class="clibg">' +
-      g.items.map(function(it){ return '<button type="button" class="clibt' + (used.has(it.file) ? ' used' : '') + '" data-id="' + it.id + '" draggable="true" title="' + esc(it.name) + '"><img alt="" ' + (it.thumb && it.thumb !== 'x' ? 'src="' + it.thumb + '"' : '') + '><span>' + esc(it.name.replace(/\.[^.]+$/, '')) + '</span></button>'; }).join('') + '</div></div>';
+      g.items.map(function(it){ return '<button type="button" class="clibt' + (used.has(it.file) ? ' used' : '') + (it.o ? ' o' + it.o : '') + '" data-id="' + it.id + '" draggable="true" title="' + esc(it.name) + '"><img alt="" ' + (it.thumb && it.thumb !== 'x' ? 'src="' + it.thumb + '"' : '') + '><span>' + esc(it.name.replace(/\.[^.]+$/, '')) + '</span></button>'; }).join('') + '</div></div>';
   }).join('') : '<p class="info">Add folders or photos, then tap a photo to put it in the selected frame (or drag it onto a frame).</p>';
   var total = 0, free = 0; CLIB.folders.forEach(function(g){ g.items.forEach(function(it){ total++; if (!used.has(it.file)) free++; }); });
   $('clibAuto').disabled = !free; $('clibClear').hidden = !total; $('clibCount').textContent = total ? total + ' photos · ' + free + ' unused' : '';
