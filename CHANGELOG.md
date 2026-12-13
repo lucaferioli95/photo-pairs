@@ -2,6 +2,11 @@
 
 All notable changes to Photo Pairs, newest first. The version number is also shown in the app header.
 
+## 2.6.0 - 2026-12-13
+- Collage: the controls (zoom, angle, rotate, swap, format, save) now sit in a panel beside the collage, and on a computer the whole collage and its controls fit on screen without scrolling, in both landscape and portrait.
+- Several collages: "+ New" adds another 6×4 collage; switch between them with the numbered buttons (✓ = both photos in). "Save all" saves every finished collage at once, into a folder you choose, or as one zip file where the browser can't write to folders. "Save this" saves only the current one.
+- The white border between the photos is now off by default.
+
 ## 2.5.0 - 2026-12-13
 - New Collage tab: a 6×4 in print (or 4×6 portrait) with two photos, each in its own frame. Cropping is done by zooming and moving the photo inside its frame (drag, pinch or mouse wheel), plus an angle slider (-45° to 45°) and a 90° rotate. The photo always fills its frame, so there are no empty corners.
 - Quality: the collage is saved at the photos' full resolution (never lower than 300 ppi), as a maximum-quality JPEG with the print size written into it, or as a lossless PNG. Nothing is shrunk to the preview size.
